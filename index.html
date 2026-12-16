@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123b63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>KY公務車</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#172b43;
+font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif}
+header{background:#123b63;color:white;padding:22px 18px}
+header h1{margin:0;font-size:25px}
+header p{margin:8px 0 0;font-size:14px}
+main{max-width:720px;margin:auto;padding:16px}
+section,.card{background:white;border-radius:14px;padding:18px;
+margin-bottom:16px;box-shadow:0 3px 14px #123b630b}
+h2{margin:0 0 14px;font-size:20px}
+h3{margin:0 0 10px}
+label{display:block;margin:14px 0 6px;font-weight:600}
+input,textarea,button{font:inherit}
+input,textarea{width:100%;padding:12px;border:1px solid #c9d3df;
+border-radius:9px;background:white}
+textarea{min-height:80px}
+button{border:0;border-radius:9px;padding:12px 16px;
+background:#1767a5;color:white;cursor:pointer}
+button.secondary{background:#e6edf5;color:#203f60}
+button.danger{background:#b83434}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row button{flex:1}
+.small{font-size:13px;color:#596c80;line-height:1.6}
+.notice{background:#fff1cd;border:1px solid #edd38e;padding:12px;
+border-radius:10px;line-height:1.6;margin-bottom:16px}
+.badge{display:inline-block;background:#e6edf5;color:#123b63;
+padding:4px 9px;border-radius:20px;font-size:13px}
+.hidden{display:none!important}
+canvas{display:block;width:100%;height:180px;border:1px solid #bccbdd;
+border-radius:9px;background:white;touch-action:none}
+.photos{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.photos img{width:90px;height:90px;object-fit:cover;border-radius:8px}
+.record{border-top:1px solid #e0e7ef;padding-top:15px;margin-top:15px}
+.record p{margin:8px 0;line-height:1.6}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions button{padding:9px 12px}
+dialog{border:0;border-radius:14px;padding:20px;
+width:calc(100% - 24px);max-width:660px;max-height:90vh;overflow:auto}
+dialog::backdrop{background:#0008}
+.signature-preview{max-width:100%;border:1px solid #ddd;border-radius:8px}
+#message{padding:12px;background:#e8f3ff;border-radius:9px;
+margin-bottom:14px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>KY公務車</h1>
+  <p>Toyota Cross · RGA-1223</p>
+</header>
+
+<main>
+  <div class="notice">
+    <strong>本機測試版｜尚未同步雲端</strong><br>
+    不使用 Microsoft 365。資料僅保存在這個瀏覽器，
+    不同手機的預約不會互相同步。請勿使用正式個資或正式簽名。
+  </div>
+
+  <div id="message" class="hidden" role="status"></div>
+
+  <section id="loginSection">
+    <h2>測試登入</h2>
+    <p class="small">姓名及員工編號僅用於標示紀錄，不會驗證身分。</p>
+    <form id="loginForm">
+      <label for="employeeName">員工姓名</label>
+      <input id="employeeName" maxlength="40"
+        placeholder="例如：測試員工" required>
+      <label for="employeeCode">員工編號</label>
+      <input id="employeeCode" maxlength="40"
+        placeholder="例如：TEST001" required>
+      <p><button type="submit">進入測試</button></p>
+    </form>
+  </section>
+
+  <div id="appSection" class="hidden">
+    <section>
+      <div class="row">
+        <strong id="userLabel"></strong>
+        <button id="logout" class="secondary" type="button">切換員工</button>
+      </div>
+      <p class="small">切換員工不會刪除這台裝置的紀錄。</p>
+    </section>
+
+    <section>
+      <h2>預約車輛</h2>
+      <span class="badge">Toyota Cross｜RGA-1223</span>
+      <form id="bookingForm">
+        <label for="startTime">預計取車時間</label>
+        <input id="startTime" type="datetime-local" required>
+        <label for="endTime">預計還車時間</label>
+        <input id="endTime" type="datetime-local" required>
+        <label for="purpose">使用用途</label>
+        <textarea id="purpose" maxlength="300"
+          placeholder="例如：拜訪客戶" required></textarea>
+        <p><button type="submit">確認預約</button></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>本機租借紀錄</h2>
+      <p class="small">
+        測試模式顯示此瀏覽器內所有員工的紀錄；
+        正式版需加入權限管理。
+      </p>
+      <div id="records"></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="tripDialog">
+  <h2 id="tripTitle"></h2>
+  <p id="tripInfo" class="small"></p>
+
+  <form id="tripForm">
+    <label for="mileage">里程數（公里）</label>
+    <input id="mileage" type="number" min="0"
+      max="9999999" step="1" required>
+
+    <label for="condition">車況／異常說明</label>
+    <textarea id="condition" maxlength="1000"
+      placeholder="例如：車況正常；左側有既有刮痕"></textarea>
+
+    <label for="photoInput">拍照或選擇照片</label>
+    <input id="photoInput" type="file"
+      accept="image/*" capture="environment">
+    <p class="small">
+      可重複加入，最多 8 張。測試版至少需 1 張。
+      建議拍攝車頭、車尾、兩側、車內及里程表。
+    </p>
+    <div id="photoPreview" class="photos"></div>
+    <p>
+      <button id="clearPhotos" type="button" class="secondary">
+        清除本次照片
+      </button>
+    </p>
+
+    <label>手寫簽名</label>
+    <canvas id="signature" width="1000" height="360"></canvas>
+    <p>
+      <button id="clearSignature" type="button" class="secondary">
+        重簽
+      </button>
+    </p>
+
+    <label class="small">
+      <input id="confirmed" type="checkbox"
+        style="width:auto" required>
+      我已確認本次照片、里程及車況資料。
+    </label>
+
+    <p class="small">送出後只儲存於本機，不代表已上傳雲端。</p>
+    <div class="row">
+      <button id="saveTrip" type="submit">儲存</button>
+      <button id="closeTrip" type="button" class="secondary">取消</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="detailDialog">
+  <h2>租借詳細紀錄</h2>
+  <div id="detailContent"></div>
+  <p><button id="closeDetail" type="button">關閉</button></p>
+</dialog>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+let db, records = [], user = null;
+let activeId = null, activeStage = null;
+let photos = [], hasSignature = false, drawing = false;
+let photoBusy = false, bookingBusy = false, saveBusy = false;
+
+const canvas = $("signature");
+const ctx = canvas.getContext("2d");
+ctx.strokeStyle = "#162c46";
+ctx.lineWidth = 5;
+ctx.lineCap = "round";
+ctx.lineJoin = "round";
+
+function notify(text) {
+  $("message").textContent = text;
+  $("message").classList.remove("hidden");
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;",
+    '"':"&quot;", "'":"&#39;"
+  }[c]));
+}
+
+function formatTime(value) {
+  return new Date(value).toLocaleString("zh-TW", {hour12:false});
+}
+
+function statusLabel(status) {
+  return ({
+    booked:"已預約",
+    using:"使用中",
+    done:"已還車",
+    cancelled:"已取消"
+  })[status] || status;
+}
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function openDatabase() {
+  const request = indexedDB.open("ky-car-test-v1", 1);
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore("records", {keyPath:"id"});
+  };
+  db = await requestResult(request);
+}
+
+function writeRecord(record) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("records", "readwrite");
+    transaction.objectStore("records").put(record);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+async function loadRecords() {
+  records = await requestResult(
+    db.transaction("records", "readonly")
+      .objectStore("records").getAll()
+  );
+  records.sort((a,b) => b.createdAt - a.createdAt);
+  renderRecords();
+}
+
+function renderUser() {
+  $("loginSection").classList.toggle("hidden", !!user);
+  $("appSection").classList.toggle("hidden", !user);
+  if (user) $("userLabel").textContent = `${user.name}｜${user.code}`;
+}
+
+function renderRecords() {
+  if (!records.length) {
+    $("records").innerHTML = '<p class="small">尚無預約紀錄。</p>';
+    return;
+  }
+
+  $("records").innerHTML = records.map(record => {
+    const mine = user && record.employee.code === user.code;
+    let actions = `<button data-action="detail"
+      data-id="${record.id}" class="secondary">查看</button>`;
+
+    if (mine && record.status === "booked") {
+      actions += `<button data-action="pickup"
+        data-id="${record.id}">取車</button>
+        <button data-action="cancel" data-id="${record.id}"
+        class="danger">取消預約</button>`;
+    }
+    if (mine && record.status === "using") {
+      actions += `<button data-action="return"
+        data-id="${record.id}">還車</button>`;
+    }
+
+    return `<div class="record">
+      <span class="badge">${statusLabel(record.status)}</span>
+      <p><strong>${escapeHtml(record.employee.name)}</strong>
+      ｜${escapeHtml(record.employee.code)}</p>
+      <p>${escapeHtml(formatTime(record.start))}
+      <br>至 ${escapeHtml(formatTime(record.end))}</p>
+      <p>用途：${escapeHtml(record.purpose)}</p>
+      <p class="small">僅存本機／尚未同步雲端</p>
+      <div class="actions">${actions}</div>
+    </div>`;
+  }).join("");
+}
+
+$("loginForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const name = $("employeeName").value.trim();
+  const code = $("employeeCode").value.trim();
+  if (!name || !code) return notify("請填寫姓名及員工編號。");
+  user = {name, code};
+  renderUser();
+  renderRecords();
+});
+
+$("logout").onclick = () => {
+  user = null;
+  renderUser();
+};
+
+$("bookingForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!user || bookingBusy || !db) return;
+  bookingBusy = true;
+  const button = event.submitter;
+  button.disabled = true;
+
+  try {
+    await loadRecords();
+    const start = new Date($("startTime").value).getTime();
+    const end = new Date($("endTime").value).getTime();
+    const purpose = $("purpose").value.trim();
+
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      return notify("還車時間必須晚於取車時間。");
+    }
+    if (start < Date.now() - 60000) {
+      return notify("請選擇現在或未來的取車時間。");
+    }
+    if (!purpose) return notify("請填寫使用用途。");
+
+    const conflict = records.some(record =>
+      record.status !== "cancelled" &&
+      start < record.end && end > record.start
+    );
+    if (conflict) return notify("此時段已有本機預約，請選擇其他時間。");
+
+    const id = crypto.randomUUID();
+    await writeRecord({
+      id, employee:{...user}, start, end, purpose,
+      status:"booked", createdAt:Date.now(), pickup:null, returned:null
+    });
+    $("bookingForm").reset();
+    await loadRecords();
+    notify("預約已儲存於本機，尚未同步雲端。");
+  } catch (error) {
+    console.error(error);
+    notify("預約儲存失敗，請確認瀏覽器允許網站儲存資料。");
+  } finally {
+    bookingBusy = false;
+    button.disabled = false;
+  }
+});
+
+function clearSignature() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hasSignature = false;
+  drawing = false;
+}
+
+function point(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x:(event.clientX - rect.left) * canvas.width / rect.width,
+    y:(event.clientY - rect.top) * canvas.height / rect.height
+  };
+}
+
+canvas.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  const p = point(event);
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x + 0.1, p.y + 0.1);
+  ctx.stroke();
+  drawing = true;
+  hasSignature = true;
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!drawing) return;
+  event.preventDefault();
+  const p = point(event);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke();
+});
+
+["pointerup","pointercancel","lostpointercapture"].forEach(name =>
+  canvas.addEventListener(name, () => { drawing = false; })
+);
+
+$("clearSignature").onclick = clearSignature;
+
+function renderPhotos() {
+  $("photoPreview").innerHTML = photos.map(src =>
+    `<img src="${src}" alt="本次車況照片">`
+  ).join("");
+}
+
+$("clearPhotos").onclick = () => {
+  if (photoBusy) return;
+  photos = [];
+  $("photoInput").value = "";
+  renderPhotos();
+};
+
+async function compressPhoto(file) {
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error("照片過大，請選擇小於 25 MB 的照片。");
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(
+        new Error("無法讀取此照片，請改用 JPEG 或 PNG。")
+      );
+      image.src = url;
+    });
+
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const output = document.createElement("canvas");
+    output.width = Math.max(1, Math.round(image.width * scale));
+    output.height = Math.max(1, Math.round(image.height * scale));
+    output.getContext("2d").drawImage(
+      image, 0, 0, output.width, output.height
+    );
+    return output.toDataURL("image/jpeg", 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+$("photoInput").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file || photoBusy) return;
+  if (photos.length >= 8) {
+    event.target.value = "";
+    return alert("最多加入 8 張照片。");
+  }
+
+  photoBusy = true;
+  $("photoInput").disabled = true;
+  $("saveTrip").disabled = true;
+  $("closeTrip").disabled = true;
+  try {
+    photos.push(await compressPhoto(file));
+    renderPhotos();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    photoBusy = false;
+    $("photoInput").disabled = false;
+    $("saveTrip").disabled = false;
+    $("closeTrip").disabled = false;
+    event.target.value = "";
+  }
+});
+
+function openTrip(record, stage) {
+  activeId = record.id;
+  activeStage = stage;
+  photos = [];
+  $("tripForm").reset();
+  clearSignature();
+  renderPhotos();
+  $("tripTitle").textContent =
+    stage === "pickup" ? "取車確認" : "還車確認";
+  $("tripInfo").textContent =
+    `${record.employee.name}｜Toyota Cross｜RGA-1223`;
+  $("saveTrip").textContent =
+    stage === "pickup" ? "儲存並開始用車" : "儲存並完成還車";
+  $("mileage").min =
+    stage === "return" ? record.pickup.mileage : 0;
+  $("tripDialog").showModal();
+}
+
+$("closeTrip").onclick = () => {
+  if (!saveBusy && !photoBusy) $("tripDialog").close();
+};
+
+$("tripDialog").addEventListener("cancel", event => {
+  if (saveBusy || photoBusy) event.preventDefault();
+});
+
+$("tripForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (saveBusy || photoBusy) return;
+  if (!photos.length) return alert("請至少加入 1 張照片。");
+  if (!hasSignature) return alert("請完成手寫簽名。");
+
+  saveBusy = true;
+  $("saveTrip").disabled = true;
+  $("closeTrip").disabled = true;
+
+  try {
+    await loadRecords();
+    const record = records.find(item => item.id === activeId);
+    if (!record || !user || record.employee.code !== user.code) {
+      throw new Error("找不到可操作的紀錄。");
+    }
+
+    const expected = activeStage === "pickup" ? "booked" : "using";
+    if (record.status !== expected) {
+      throw new Error("紀錄狀態已改變，請關閉後重新操作。");
+    }
+
+    const mileage = Number($("mileage").value);
+    if (!Number.isInteger(mileage) || mileage < 0) {
+      throw new Error("請輸入有效的整數里程。");
+    }
+
+    if (activeStage === "pickup") {
+      if (records.some(item => item.id !== record.id &&
+          item.status === "using")) {
+        throw new Error("本機紀錄顯示車輛仍在使用中，請先完成還車。");
+      }
+      if (Date.now() < record.start) {
+        throw new Error("尚未到預約取車時間。");
+      }
+      if (Date.now() >= record.end) {
+        throw new Error("預約時段已結束，請重新預約。");
+      }
+    } else if (mileage < record.pickup.mileage) {
+      throw new Error("還車里程不能小於取車里程。");
+    }
+
+    const data = {
+      mileage,
+      condition:$("condition").value.trim(),
+      photos:[...photos],
+      signature:canvas.toDataURL("image/png"),
+      confirmed:true,
+      savedAt:Date.now()
+    };
+
+    const updated = {...record};
+    if (activeStage === "pickup") {
+      updated.pickup = data;
+      updated.status = "using";
+    } else {
+      updated.returned = data;
+      updated.status = "done";
+    }
+
+    await writeRecord(updated);
+    await loadRecords();
+    $("tripDialog").close();
+    notify("已儲存並更新本機狀態。尚未上傳雲端。");
+  } catch (error) {
+    console.error(error);
+    alert(error.message || "儲存失敗，請勿關閉畫面並稍後重試。");
+  } finally {
+    saveBusy = false;
+    $("saveTrip").disabled = false;
+    $("closeTrip").disabled = false;
+  }
+});
+
+function stageDetail(title, data) {
+  if (!data) return `<h3>${title}</h3><p class="small">尚未完成</p>`;
+  return `<h3>${title}</h3>
+    <p>里程：${data.mileage} 公里</p>
+    <p>車況：${escapeHtml(data.condition || "未填寫")}</p>
+    <p class="small">本機紀錄時間：
+      ${escapeHtml(formatTime(data.savedAt))}</p>
+    <div class="photos">${data.photos.map(src =>
+      `<a href="${src}" target="_blank" rel="noopener">
+        <img src="${src}" alt="${title}照片">
+      </a>`).join("")}</div>
+    <p>簽名：</p>
+    <img class="signature-preview" src="${data.signature}"
+      alt="${title}簽名">`;
+}
+
+function showDetail(record) {
+  $("detailContent").innerHTML = `
+    <p><strong>Toyota Cross｜RGA-1223</strong></p>
+    <p>${escapeHtml(record.employee.name)}
+      ｜${escapeHtml(record.employee.code)}</p>
+    <p>狀態：${statusLabel(record.status)}</p>
+    <p>預約：${escapeHtml(formatTime(record.start))}
+      <br>至 ${escapeHtml(formatTime(record.end))}</p>
+    <p>用途：${escapeHtml(record.purpose)}</p>
+    <div class="notice">僅存於本機，尚未同步雲端。</div>
+    ${stageDetail("取車", record.pickup)}
+    <hr>
+    ${stageDetail("還車", record.returned)}`;
+  $("detailDialog").showModal();
+}
+
+$("closeDetail").onclick = () => $("detailDialog").close();
+
+$("records").addEventListener("click", async event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  button.disabled = true;
+
+  try {
+    await loadRecords();
+    const record = records.find(item => item.id === button.dataset.id);
+    if (!record) return;
+    const action = button.dataset.action;
+
+    if (action === "detail") return showDetail(record);
+    if (!user || record.employee.code !== user.code) return;
+
+    if (action === "cancel" && record.status === "booked") {
+      if (!confirm("確定取消這筆預約？")) return;
+      await writeRecord({...record, status:"cancelled"});
+      await loadRecords();
+      notify("預約已取消。");
+    } else if (action === "pickup" && record.status === "booked") {
+      openTrip(record, "pickup");
+    } else if (action === "return" && record.status === "using") {
+      openTrip(record, "return");
+    }
+  } catch (error) {
+    console.error(error);
+    notify("讀取或儲存失敗，請重新整理後再試。");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+(async () => {
+  try {
+    await openDatabase();
+    await loadRecords();
+    renderUser();
+  } catch (error) {
+    console.error(error);
+    $("loginForm").querySelector("button").disabled = true;
+    notify("無法開啟本機資料庫。請使用一般瀏覽模式，並允許網站儲存資料。");
+  }
+})();
+</script>
+</body>
+</html>
