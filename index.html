@@ -175,24 +175,41 @@ canvas{
         capture="environment" required>
       <div id="frontPreview" class="photos"></div>
 
-      <label for="licenseBack">駕照反面</label>
-      <input id="licenseBack" type="file"
-        accept="image/jpeg,image/png"
-        capture="environment" required>
-      <div id="backPreview" class="photos"></div>
+     <!-- 駕照欄位：直接放在 registerForm 裡，
+     不要放進 passwordFields 或 hidden 的容器。 -->
+<div id="licenseFields">
+  <h3>駕照正反面</h3>
 
-      <p class="small">
-        每面 1 張 JPEG 或 PNG，原始檔最大 10 MB。
-        請先用替代圖片測試。
-      </p>
+  <p class="small">
+    可直接拍照，或選擇手機裡的圖片。
+    每面 1 張 JPEG／PNG，最大 10 MB。
+    請先用替代圖片測試。
+  </p>
 
-      <div class="notice">
-        <strong>資料處理說明：測試草稿</strong><br>
-        姓名、信箱、電話用於帳號申請；
-        駕照用於資格審核，信箱驗證後存入 Supabase 私有空間。
-        授權專案管理員可審核，尚未接通 OneDrive。<br>
-        正式啟用前須確認保存期限、存取權限、刪除程序及個資窗口。
-      </div>
+  <label for="licenseFront">駕照正面</label>
+  <input
+    id="licenseFront"
+    type="file"
+    accept="image/jpeg,image/png"
+    required
+  >
+  <div id="frontPreview" class="photos"></div>
+
+  <label for="licenseBack">駕照反面</label>
+  <input
+    id="licenseBack"
+    type="file"
+    accept="image/jpeg,image/png"
+    required
+  >
+  <div id="backPreview" class="photos"></div>
+
+  <p class="small">
+    手機會依瀏覽器提供相機或圖片選擇。
+    電腦通常顯示檔案選擇視窗。
+    圖片會在信箱驗證並登入後才上傳。
+  </p>
+</div>
 
       <label class="check small">
         <input id="consent" type="checkbox" required>
@@ -1464,6 +1481,14 @@ async function initialize() {
 }
 
 showSection("loginSection");
+// 打開申請頁時，確保駕照欄位沒有被隱藏。
+$("openRegister").addEventListener("click", () => {
+  $("licenseFields").classList.remove("hidden");
+
+  ["licenseFront", "licenseBack"].forEach(id => {
+    $(id).disabled = false;
+  });
+});
 initialize();
 </script>
 </body>
