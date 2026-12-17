@@ -60,34 +60,180 @@ margin-bottom:14px;white-space:pre-wrap}
 
 <main>
   <div class="notice">
-    <strong>本機測試版｜尚未同步雲端</strong><br>
-    不使用 Microsoft 365。資料僅保存在這個瀏覽器，
-    不同手機的預約不會互相同步。請勿使用正式個資或正式簽名。
-  </div>
+  <strong>帳號申請介面測試版｜雲端服務尚未接通</strong><br>
+  員工將使用公司信箱與自行設定的密碼登入，
+  不使用 Microsoft 365 登入，也不提供保持登入選項。<br>
+  駕照及不含密碼的 Word 申請資料，將由安全後端透過
+  Power Automate 存入公司 OneDrive。<br>
+  目前租借紀錄仍只存在此瀏覽器，不同手機不會同步。
+  <strong>請勿輸入真實密碼或選取真實駕照。</strong>
+</div>
 
   <div id="message" class="hidden" role="status"></div>
 
   <section id="loginSection">
-    <h2>測試登入</h2>
-    <p class="small">姓名及員工編號僅用於標示紀錄，不會驗證身分。</p>
-    <form id="loginForm">
-      <label for="employeeName">員工姓名</label>
-      <input id="employeeName" maxlength="40"
-        placeholder="例如：測試員工" required>
-      <label for="employeeCode">員工編號</label>
-      <input id="employeeCode" maxlength="40"
-        placeholder="例如：TEST001" required>
-      <p><button type="submit">進入測試</button></p>
-    </form>
-  </section>
+  <h2>帳號登入</h2>
+  <p class="small">
+    使用已完成公司信箱驗證，且經管理員核准的帳號登入。
+  </p>
+
+  <form id="loginForm">
+    <label for="loginEmail">公司信箱</label>
+    <input id="loginEmail"
+      type="email"
+      autocomplete="username"
+      maxlength="254"
+      placeholder="xxxx@ky-post.com"
+      required>
+
+    <label for="loginPassword">密碼</label>
+    <input id="loginPassword"
+      type="password"
+      autocomplete="current-password"
+      maxlength="128"
+      required>
+
+    <p class="row">
+      <button id="loginButton" type="submit" disabled>
+        登入
+      </button>
+      <button id="openRegister" type="button" class="secondary">
+        申請帳號
+      </button>
+    </p>
+
+    <button id="forgotPassword" type="button" class="secondary" disabled>
+      忘記密碼
+    </button>
+
+    <p id="authServiceStatus" class="small">
+      尚未設定安全後端，登入及送出申請暫不開放。
+    </p>
+  </form>
+</section>
+
+<section id="registerSection" class="hidden">
+  <h2>申請帳號</h2>
+
+  <div class="notice">
+    此頁目前只供介面測試。請使用假姓名、假電話及測試圖片。
+    密碼不會寫入 Word 或 OneDrive。
+  </div>
+
+  <form id="registerForm">
+    <label for="applicantName">申請人姓名</label>
+    <input id="applicantName"
+      autocomplete="name"
+      maxlength="40"
+      required>
+
+    <label for="applicantEmail">公司信箱／登入帳號</label>
+    <input id="applicantEmail"
+      type="email"
+      autocomplete="username"
+      maxlength="254"
+      placeholder="xxxx@ky-post.com"
+      required>
+
+    <label for="applicantPhone">聯絡電話</label>
+    <input id="applicantPhone"
+      type="tel"
+      autocomplete="tel"
+      maxlength="30"
+      placeholder="例如：0912345678"
+      required>
+
+    <label for="applicantPassword">設定密碼</label>
+    <input id="applicantPassword"
+      type="password"
+      autocomplete="new-password"
+      minlength="10"
+      maxlength="128"
+      aria-describedby="passwordRules"
+      required>
+
+    <p id="passwordRules" class="small">
+      至少 10 個字元，包含大寫英文、小寫英文及數字。
+    </p>
+
+    <label for="confirmPassword">確認密碼</label>
+    <input id="confirmPassword"
+      type="password"
+      autocomplete="new-password"
+      minlength="10"
+      maxlength="128"
+      required>
+
+    <button id="toggleRegisterPassword"
+      type="button"
+      class="secondary"
+      aria-pressed="false">
+      顯示密碼
+    </button>
+
+    <label for="licenseFront">駕照正面</label>
+    <input id="licenseFront"
+      type="file"
+      accept="image/jpeg,image/png"
+      capture="environment"
+      required>
+    <div id="licenseFrontPreview" class="photos"></div>
+
+    <label for="licenseBack">駕照反面</label>
+    <input id="licenseBack"
+      type="file"
+      accept="image/jpeg,image/png"
+      capture="environment"
+      required>
+    <div id="licenseBackPreview" class="photos"></div>
+
+    <p class="small">
+      每面選取 1 張 JPEG 或 PNG，單張最大 10 MB。
+      點選欄位可更換照片；手機是否直接開啟相機依瀏覽器而定。
+    </p>
+
+    <div class="notice">
+      <strong>資料處理說明（測試草稿）</strong><br>
+      姓名、公司信箱、電話及駕照用於公務車帳號申請與資格審核。
+      駕照及 Word 申請資料預計存於公司 OneDrive 私有資料夾，
+      僅供授權審核人員存取。<br>
+      正式開放前，須補上公司確認的保存期限、
+      刪除方式及個資聯絡窗口。
+    </div>
+
+    <label class="small">
+      <input id="privacyConsent"
+        type="checkbox"
+        style="width:auto"
+        required>
+      我已閱讀上述說明。
+    </label>
+
+    <p class="row">
+      <button id="registerButton" type="submit" disabled>
+        送出申請
+      </button>
+      <button id="backToLogin" type="button" class="secondary">
+        返回登入
+      </button>
+    </p>
+
+    <p class="small">
+      正式流程：送出申請 → 公司信箱驗證 →
+      管理員審核 → 核准後開放租借。
+    </p>
+  </form>
+</section>
 
   <div id="appSection" class="hidden">
     <section>
       <div class="row">
         <strong id="userLabel"></strong>
-        <button id="logout" class="secondary" type="button">切換員工</button>
+        <button id="logout" class="secondary" type="button">登出</button>
       </div>
-      <p class="small">切換員工不會刪除這台裝置的紀錄。</p>
+      <p class="small">
+  登出不會刪除本機租借紀錄。此版本仍不適合在共用裝置處理正式資料。
+</p>
     </section>
 
     <section>
@@ -287,20 +433,7 @@ function renderRecords() {
   }).join("");
 }
 
-$("loginForm").addEventListener("submit", event => {
-  event.preventDefault();
-  const name = $("employeeName").value.trim();
-  const code = $("employeeCode").value.trim();
-  if (!name || !code) return notify("請填寫姓名及員工編號。");
-  user = {name, code};
-  renderUser();
-  renderRecords();
-});
 
-$("logout").onclick = () => {
-  user = null;
-  renderUser();
-};
 
 $("bookingForm").addEventListener("submit", async event => {
   event.preventDefault();
