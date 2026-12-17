@@ -399,12 +399,18 @@ function renderUser() {
 }
 
 function renderRecords() {
-  if (!records.length) {
-    $("records").innerHTML = '<p class="small">尚無預約紀錄。</p>';
-    return;
-  }
+  const visibleRecords = user
+  ? records.filter(record => record.employee.code === user.code)
+  : [];
 
-  $("records").innerHTML = records.map(record => {
+if (!visibleRecords.length) {
+  $("records").innerHTML =
+    '<p class="small">此頁只顯示目前帳號的本機紀錄。
+  正式版仍須由雲端後端執行權限檢查與跨裝置同步</p>';
+  return;
+}
+
+$("records").innerHTML = visibleRecords.map(record => {
     const mine = user && record.employee.code === user.code;
     let actions = `<button data-action="detail"
       data-id="${record.id}" class="secondary">查看</button>`;
@@ -761,7 +767,8 @@ $("records").addEventListener("click", async event => {
   } catch (error) {
     console.error(error);
     $("loginForm").querySelector("button").disabled = true;
-    notify("無法開啟本機資料庫。請使用一般瀏覽模式，並允許網站儲存資料。");
+    notify( "無法開啟本機租借資料庫。租借測試暫不可用；" +
+  "請使用一般瀏覽模式，並允許網站儲存資料。");
   }
 })();
 </script>
