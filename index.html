@@ -1,4 +1,3 @@
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -10,7 +9,9 @@
 <style>
 *{box-sizing:border-box}
 body{
-  margin:0;background:#f3f6fa;color:#172b43;
+  margin:0;
+  background:#f3f6fa;
+  color:#172b43;
   font-family:system-ui,-apple-system,"Microsoft JhengHei",sans-serif
 }
 header{background:#123b63;color:#fff;padding:22px 18px}
@@ -67,14 +68,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .actions button{padding:9px 12px}
 dialog{
   border:0;border-radius:14px;padding:20px;
-  width:calc(100% - 24px);max-width:660px;max-height:90vh;overflow:auto
+  width:calc(100% - 24px);max-width:660px;
+  max-height:90vh;overflow:auto
 }
 dialog::backdrop{background:#0008}
 canvas{
-  display:block;width:100%;height:180px;border:1px solid #bccbdd;
-  border-radius:9px;background:#fff;touch-action:none
+  display:block;width:100%;height:180px;
+  border:1px solid #bccbdd;border-radius:9px;
+  background:#fff;touch-action:none
 }
-.signature-preview{max-width:100%;border:1px solid #ddd;border-radius:8px}
+.signature-preview{
+  max-width:100%;border:1px solid #ddd;border-radius:8px
+}
 #message{
   padding:12px;background:#e8f3ff;border-radius:9px;
   margin-bottom:14px;white-space:pre-wrap;line-height:1.7
@@ -91,16 +96,18 @@ canvas{
 <main>
   <div class="notice">
     <strong>整合測試版｜租借尚未同步雲端</strong><br>
-    帳號由 Supabase 認證服務處理；駕照上傳至私有暫存空間，
+    帳號由 Supabase 認證服務處理。駕照上傳至私有暫存空間，
     尚未存入 OneDrive。<br>
-    預約、取還車照片與簽名仍只存在此瀏覽器，不同手機不會同步。
+    預約、取還車照片與簽名仍存在此瀏覽器，不同手機不會同步。
     <strong>請先使用測試姓名、測試圖片及測試簽名。</strong>
   </div>
 
-  <div id="message" class="hidden" role="status" aria-live="polite"></div>
+  <div id="message" class="hidden"
+    role="status" aria-live="polite"></div>
 
   <section id="loginSection">
     <h2>帳號登入</h2>
+
     <p class="small">
       使用 @ky-post.com 公司信箱。
       先驗證信箱、上傳駕照送審，核准後才能進入租借畫面。
@@ -109,7 +116,8 @@ canvas{
     <form id="loginForm">
       <label for="loginEmail">公司信箱</label>
       <input id="loginEmail" type="email" maxlength="254"
-        autocomplete="username" placeholder="xxxx@ky-post.com" required>
+        autocomplete="username"
+        placeholder="xxxx@ky-post.com" required>
 
       <label for="loginPassword">密碼</label>
       <input id="loginPassword" type="password" maxlength="128"
@@ -123,7 +131,8 @@ canvas{
 
       <p class="row">
         <button id="loginButton" type="submit" disabled>登入</button>
-        <button id="openRegister" type="button" class="secondary">
+        <button id="openRegister" type="button"
+          class="secondary" disabled>
           申請帳號
         </button>
       </p>
@@ -135,6 +144,7 @@ canvas{
       <p id="authServiceStatus" class="small">
         正在檢查設定……
       </p>
+
       <p class="small">
         不提供保持登入。一般重新整理後需重新登入；
         信箱驗證返回網站時可能自動接續申請。
@@ -153,7 +163,8 @@ canvas{
 
       <label for="applicantEmail">公司信箱／登入帳號</label>
       <input id="applicantEmail" type="email" maxlength="254"
-        autocomplete="username" placeholder="xxxx@ky-post.com" required>
+        autocomplete="username"
+        placeholder="xxxx@ky-post.com" required>
 
       <label for="applicantPhone">聯絡電話</label>
       <input id="applicantPhone" type="tel" maxlength="30"
@@ -162,7 +173,8 @@ canvas{
       <div id="newPasswordFields">
         <label for="applicantPassword">設定密碼</label>
         <input id="applicantPassword" type="password"
-          minlength="10" maxlength="128" autocomplete="new-password"
+          minlength="10" maxlength="128"
+          autocomplete="new-password"
           aria-describedby="passwordRules" required>
 
         <p id="passwordRules" class="small">
@@ -172,7 +184,8 @@ canvas{
 
         <label for="confirmPassword">確認密碼</label>
         <input id="confirmPassword" type="password"
-          minlength="10" maxlength="128" autocomplete="new-password" required>
+          minlength="10" maxlength="128"
+          autocomplete="new-password" required>
 
         <button id="toggleRegisterPassword" type="button"
           class="secondary password-toggle"
@@ -183,20 +196,24 @@ canvas{
       </div>
 
       <div id="licenseFields" class="hidden">
-        <label for="licenseFront">駕照正面（測試時請用替代圖片）</label>
+        <label for="licenseFront">
+          駕照正面（測試時請用替代圖片）
+        </label>
         <input id="licenseFront" type="file"
           accept="image/jpeg,image/png" capture="environment">
         <div id="licenseFrontPreview" class="photos"></div>
 
-        <label for="licenseBack">駕照反面（測試時請用替代圖片）</label>
+        <label for="licenseBack">
+          駕照反面（測試時請用替代圖片）
+        </label>
         <input id="licenseBack" type="file"
           accept="image/jpeg,image/png" capture="environment">
         <div id="licenseBackPreview" class="photos"></div>
 
         <p class="small">
           每面 1 張 JPEG 或 PNG，原始檔最大 10 MB。
-          可再次點選欄位更換照片。
-          送審後不能自行覆蓋。
+          可再次點選欄位更換圖片。
+          送審後的修改權限須由後端限制。
         </p>
 
         <div class="notice">
@@ -205,7 +222,7 @@ canvas{
           駕照目前存於 Supabase 私有暫存空間，
           授權專案管理員可審核。OneDrive 尚未接通。<br>
           正式開放前，須由公司確認保存期限、資料地區、
-          刪除程序與個資聯絡窗口。
+          刪除程序、存取權限與個資聯絡窗口。
         </div>
 
         <label class="check small">
@@ -229,10 +246,13 @@ canvas{
     <section>
       <div class="row">
         <strong id="userLabel"></strong>
-        <button id="logout" type="button" class="secondary">登出</button>
+        <button id="logout" type="button" class="secondary">
+          登出
+        </button>
       </div>
       <p class="small">
-        登出不會刪除本機租借紀錄。請勿在共用裝置處理正式資料。
+        登出不會刪除本機租借紀錄。
+        請勿在共用裝置處理正式資料。
       </p>
     </section>
 
@@ -251,7 +271,11 @@ canvas{
         <textarea id="purpose" maxlength="300"
           placeholder="例如：測試行程" required></textarea>
 
-        <p><button id="bookingButton" type="submit">確認本機預約</button></p>
+        <p>
+          <button id="bookingButton" type="submit" disabled>
+            確認本機預約
+          </button>
+        </p>
       </form>
     </section>
 
@@ -259,7 +283,7 @@ canvas{
       <h2>我的本機租借紀錄</h2>
       <p class="small">
         介面只顯示目前帳號的紀錄，但本機資料庫不是安全隔離空間。
-        時段檢查也只限此瀏覽器，正式版仍需雲端權限及同步。
+        時段檢查只限此瀏覽器，正式版仍需雲端權限及同步。
       </p>
       <div id="records"></div>
     </section>
@@ -289,6 +313,7 @@ canvas{
     </p>
 
     <div id="photoPreview" class="photos"></div>
+
     <p>
       <button id="clearPhotos" type="button" class="secondary">
         清除本次照片
@@ -296,7 +321,9 @@ canvas{
     </p>
 
     <label>手寫簽名（請使用測試簽名）</label>
-    <canvas id="signature" width="1000" height="360"></canvas>
+    <canvas id="signature" width="1000" height="360"
+      aria-label="手寫簽名區"></canvas>
+
     <p>
       <button id="clearSignature" type="button" class="secondary">
         重簽
@@ -312,7 +339,9 @@ canvas{
 
     <div class="row">
       <button id="saveTrip" type="submit">儲存</button>
-      <button id="closeTrip" type="button" class="secondary">取消</button>
+      <button id="closeTrip" type="button" class="secondary">
+        取消
+      </button>
     </div>
   </form>
 </dialog>
@@ -323,20 +352,24 @@ canvas{
   <p><button id="closeDetail" type="button">關閉</button></p>
 </dialog>
 
+<!-- SDK 只載入一次，放在主程式之前。 -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
 "use strict";
 
-/* =====================================================
-   只修改下面兩個值。
-   第一個填 Project URL，不是 sb_publishable_ 金鑰。
-   第二個只能填 Publishable key 或 anon public key。
-   不可填 service_role、sb_secret_ 或資料庫密碼。
-   ===================================================== */
+/* ======================================================
+   Supabase 連線設定
+   使用專案根網址，不要加 /rest/v1/。
+   此金鑰必須是同一專案的前端公開金鑰。
+   不可放 service_role、sb_secret_ 或資料庫密碼。
+   ====================================================== */
 
-const SUPABASE_URL = "https://ixhdwijfaoyzluyyaczw.supabase.co/rest/v1/";
-const SUPABASE_ANON_KEY = "sb_publishable_krvhiPdXGCbHl7e-PiyfLQ_CrYEo8dJ";
+const SUPABASE_URL =
+  "https://ixhdwijfaoyzluyyaczw.supabase.co";
+
+const SUPABASE_ANON_KEY =
+  "sb_publishable_krvhiPdXGCbHl7e-PiyfLQ_CrYEo8dJ";
 
 const SITE_URL =
   "https://89r2md7pkw-debug.github.io/ky-car-test1/";
@@ -351,46 +384,62 @@ let draftApplicant = null;
 
 let authBusy = false;
 let bookingBusy = false;
+let recordBusy = false;
 let saveBusy = false;
 let photoBusy = false;
 
 let activeId = null;
 let activeStage = null;
 let photos = [];
+
 let hasSignature = false;
 let drawing = false;
-
 let lastActivity = Date.now();
+
 const IDLE_MS = 30 * 60 * 1000;
 const previewUrls = new Map();
 
 const canvas = $("signature");
 const ctx = canvas.getContext("2d");
+
 ctx.strokeStyle = "#162c46";
 ctx.lineWidth = 5;
 ctx.lineCap = "round";
 ctx.lineJoin = "round";
+
+/* ---------- 共用工具 ---------- */
 
 function notify(text) {
   $("message").textContent = text;
   $("message").classList.remove("hidden");
 }
 
+function errorText(error, fallback) {
+  return error && error.message ? error.message : fallback;
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&":"&amp;", "<":"&lt;", ">":"&gt;",
-    '"':"&quot;", "'":"&#39;"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
   }[c]));
 }
 
 function formatTime(value) {
-  return new Date(value).toLocaleString("zh-TW", {hour12:false});
+  return new Date(value).toLocaleString("zh-TW", {
+    hour12: false
+  });
 }
 
 function statusLabel(status) {
   return ({
-    booked:"已預約", using:"使用中",
-    done:"已還車", cancelled:"已取消"
+    booked: "已預約",
+    using: "使用中",
+    done: "已還車",
+    cancelled: "已取消"
   })[status] || status;
 }
 
@@ -409,24 +458,55 @@ function isStrongPassword(password) {
 function validConfiguration() {
   try {
     const url = new URL(SUPABASE_URL);
-    return url.protocol === "https:" &&
-      !SUPABASE_URL.includes("你的") &&
-      !!SUPABASE_ANON_KEY &&
-      !SUPABASE_ANON_KEY.includes("填入") &&
-      !SUPABASE_ANON_KEY.startsWith("sb_secret_");
+    const key = SUPABASE_ANON_KEY.trim();
+
+    const validUrl =
+      url.protocol === "https:" &&
+      url.hostname.endsWith(".supabase.co") &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password;
+
+    // 此版本使用新版前端 Publishable key。
+    // 格式通過不代表金鑰有效或後端權限已完成。
+    const validKey =
+      key.startsWith("sb_publishable_") &&
+      !/\s/.test(key);
+
+    return validUrl && validKey;
   } catch {
     return false;
   }
 }
 
+function anyBusy() {
+  return authBusy || bookingBusy ||
+    recordBusy || saveBusy || photoBusy;
+}
+
 function refreshButtons() {
   $("loginButton").disabled = !sb || authBusy;
   $("registerButton").disabled = !sb || authBusy;
-  $("openRegister").disabled = authBusy;
+  $("openRegister").disabled = !sb || authBusy;
   $("backToLogin").disabled = authBusy;
-  $("logout").disabled =
-    authBusy || bookingBusy || saveBusy || photoBusy;
-  $("bookingButton").disabled = !db || bookingBusy || !user;
+  $("logout").disabled = anyBusy();
+
+  $("bookingButton").disabled =
+    !db || !user || anyBusy();
+}
+
+function refreshTripButtons() {
+  const busy = saveBusy || photoBusy;
+
+  $("photoInput").disabled = busy;
+  $("clearPhotos").disabled = busy;
+  $("clearSignature").disabled = busy;
+  $("saveTrip").disabled = busy;
+  $("closeTrip").disabled = busy;
+
+  refreshButtons();
 }
 
 function renderUser() {
@@ -435,8 +515,12 @@ function renderUser() {
 
   if (user) {
     $("registerSection").classList.add("hidden");
-    $("userLabel").textContent = `${user.name}｜${user.email}`;
+    $("userLabel").textContent =
+      `${user.name}｜${user.email}`;
+  } else {
+    $("userLabel").textContent = "";
   }
+
   refreshButtons();
 }
 
@@ -446,45 +530,56 @@ function resetPasswordToggle(buttonId, inputIds) {
   inputIds.forEach(id => {
     $(id).type = "password";
   });
+
   $(buttonId).textContent = "顯示密碼";
   $(buttonId).setAttribute("aria-pressed", "false");
 }
 
 function bindPasswordToggle(buttonId, inputIds) {
-  $(buttonId).onclick = () => {
+  $(buttonId).addEventListener("click", () => {
     const show = $(inputIds[0]).type === "password";
 
     inputIds.forEach(id => {
       $(id).type = show ? "text" : "password";
     });
 
-    $(buttonId).textContent = show ? "隱藏密碼" : "顯示密碼";
-    $(buttonId).setAttribute("aria-pressed", String(show));
-  };
+    $(buttonId).textContent =
+      show ? "隱藏密碼" : "顯示密碼";
+
+    $(buttonId).setAttribute(
+      "aria-pressed", String(show)
+    );
+  });
 }
 
-bindPasswordToggle("toggleLoginPassword", ["loginPassword"]);
+bindPasswordToggle(
+  "toggleLoginPassword", ["loginPassword"]
+);
 
-bindPasswordToggle("toggleRegisterPassword", [
-  "applicantPassword", "confirmPassword"
-]);
+bindPasswordToggle(
+  "toggleRegisterPassword",
+  ["applicantPassword", "confirmPassword"]
+);
 
-/* ---------- 駕照預覽 ---------- */
+/* ---------- 駕照圖片預覽 ---------- */
 
 function validateLicense(file) {
-  if (!file) throw new Error("請選取駕照正反面測試圖片。");
+  if (!file) {
+    throw new Error("請選取駕照正反面測試圖片。");
+  }
 
   if (!["image/jpeg", "image/png"].includes(file.type)) {
     throw new Error("請選擇 JPEG 或 PNG。");
   }
 
   if (file.size > 10 * 1024 * 1024) {
-    throw new Error("單張圖片不能超過 10 MB。");
+    throw new Error("單張駕照圖片不能超過 10 MB。");
   }
 }
 
 function clearLicensePreview(inputId) {
   const url = previewUrls.get(inputId);
+
   if (url) URL.revokeObjectURL(url);
 
   previewUrls.delete(inputId);
@@ -500,16 +595,21 @@ function clearLicensePreview(inputId) {
 
     try {
       validateLicense(file);
+
       const url = URL.createObjectURL(file);
       previewUrls.set(inputId, url);
 
       const image = new Image();
       image.alt = inputId === "licenseFront"
-        ? "駕照正面預覽" : "駕照反面預覽";
+        ? "駕照正面預覽"
+        : "駕照反面預覽";
 
       image.onerror = () => {
+        if (previewUrls.get(inputId) !== url) return;
+
         clearLicensePreview(inputId);
         $(inputId).value = "";
+
         notify("無法讀取圖片，請改用 JPEG 或 PNG。");
       };
 
@@ -517,7 +617,7 @@ function clearLicensePreview(inputId) {
       $(inputId + "Preview").append(image);
     } catch (error) {
       $(inputId).value = "";
-      notify(error.message);
+      notify(errorText(error, "圖片讀取失敗。"));
     }
   });
 });
@@ -527,11 +627,14 @@ function clearLicensePreview(inputId) {
 function resetRegistration() {
   $("registerForm").reset();
 
-  ["licenseFront", "licenseBack"].forEach(clearLicensePreview);
+  ["licenseFront", "licenseBack"].forEach(
+    clearLicensePreview
+  );
 
-  resetPasswordToggle("toggleRegisterPassword", [
-    "applicantPassword", "confirmPassword"
-  ]);
+  resetPasswordToggle(
+    "toggleRegisterPassword",
+    ["applicantPassword", "confirmPassword"]
+  );
 }
 
 function showRegistration(application = null) {
@@ -540,7 +643,11 @@ function showRegistration(application = null) {
 
   const verifiedStage = !!application;
 
-  ["applicantName", "applicantEmail", "applicantPhone"].forEach(id => {
+  [
+    "applicantName",
+    "applicantEmail",
+    "applicantPhone"
+  ].forEach(id => {
     $(id).disabled = verifiedStage;
   });
 
@@ -555,11 +662,18 @@ function showRegistration(application = null) {
   });
 
   $("privacyConsent").required = verifiedStage;
-  $("newPasswordFields").classList.toggle("hidden", verifiedStage);
-  $("licenseFields").classList.toggle("hidden", !verifiedStage);
+
+  $("newPasswordFields").classList.toggle(
+    "hidden", verifiedStage
+  );
+
+  $("licenseFields").classList.toggle(
+    "hidden", !verifiedStage
+  );
 
   $("registerTitle").textContent = verifiedStage
-    ? "上傳駕照並送審" : "申請帳號";
+    ? "上傳駕照並送審"
+    : "申請帳號";
 
   $("registerHelp").textContent = verifiedStage
     ? "公司信箱已驗證。請用測試圖片完成申請。"
@@ -570,41 +684,54 @@ function showRegistration(application = null) {
     : "建立帳號並寄送驗證信";
 
   if (application) {
-    $("applicantName").value = application.name;
-    $("applicantEmail").value = application.email;
-    $("applicantPhone").value = application.phone;
+    $("applicantName").value = application.name || "";
+    $("applicantEmail").value = application.email || "";
+    $("applicantPhone").value = application.phone || "";
   }
 
   $("loginSection").classList.add("hidden");
   $("appSection").classList.add("hidden");
   $("registerSection").classList.remove("hidden");
+
   refreshButtons();
 }
 
-$("openRegister").onclick = () => {
-  $("loginForm").reset();
-  resetPasswordToggle("toggleLoginPassword", ["loginPassword"]);
-  showRegistration();
-};
+$("openRegister").addEventListener("click", () => {
+  if (!sb || authBusy) return;
 
-$("backToLogin").onclick = async () => {
+  $("loginForm").reset();
+
+  resetPasswordToggle(
+    "toggleLoginPassword", ["loginPassword"]
+  );
+
+  showRegistration();
+});
+
+$("backToLogin").addEventListener("click", async () => {
   if (authBusy) return;
 
   authBusy = true;
   refreshButtons();
 
   try {
-    if (sb && draftApplicant) await sb.auth.signOut();
+    if (sb && draftApplicant) {
+      await sb.auth.signOut();
+    }
+  } catch (error) {
+    notify(errorText(error, "返回登入時發生錯誤。"));
   } finally {
     draftApplicant = null;
     resetRegistration();
+
     $("registerSection").classList.add("hidden");
+
     authBusy = false;
     renderUser();
   }
-};
+});
 
-/* ---------- Supabase 登入及審核 ---------- */
+/* ---------- Supabase 申請資料 ---------- */
 
 async function loadApplication(authUser) {
   const {data, error} = await sb
@@ -616,47 +743,60 @@ async function loadApplication(authUser) {
   if (error) {
     throw new Error(
       "無法讀取申請資料。請確認 applications 資料表、RLS、" +
-      "帳號建立觸發器均已設定。詳細訊息：" + error.message
+      "帳號建立觸發器均已設定。\n詳細訊息：" +
+      error.message
     );
+  }
+
+  if (!data) {
+    throw new Error("找不到申請資料，請聯繫管理員。");
   }
 
   return data;
 }
 
 async function routeAuthenticatedUser(authUser) {
-  if (!authUser?.email_confirmed_at) {
+  if (!authUser || !authUser.email_confirmed_at) {
     throw new Error("請先完成公司信箱驗證。");
   }
 
   if (!isCompanyEmail(authUser.email || "")) {
-    throw new Error("只允許公司信箱帳號。");
+    throw new Error("只允許 @ky-post.com 公司信箱。");
   }
 
   const application = await loadApplication(authUser);
 
   if (application.status === "draft") {
     user = null;
-    showRegistration(application);
     lastActivity = Date.now();
-    notify("信箱已驗證，請上傳駕照測試圖片並送出審核。");
+
+    showRegistration(application);
+
+    notify(
+      "信箱已驗證，請上傳駕照測試圖片並送出審核。"
+    );
     return;
   }
 
   if (application.status !== "approved") {
     const labels = {
-      pending:"申請待管理員審核，核准前不能租借。",
-      rejected:"申請未核准，請聯繫管理員。",
-      disabled:"帳號已停用，請聯繫管理員。"
+      pending: "申請待管理員審核，核准前不能租借。",
+      rejected: "申請未核准，請聯繫管理員。",
+      disabled: "帳號已停用，請聯繫管理員。"
     };
 
     await sb.auth.signOut();
+
     user = null;
     draftApplicant = null;
+
     resetRegistration();
     $("registerSection").classList.add("hidden");
     renderUser();
 
-    notify(labels[application.status] || "帳號尚未開放。");
+    notify(
+      labels[application.status] || "帳號尚未開放。"
+    );
     return;
   }
 
@@ -668,6 +808,7 @@ async function routeAuthenticatedUser(authUser) {
 
   draftApplicant = null;
   lastActivity = Date.now();
+
   resetRegistration();
   $("loginForm").reset();
   $("registerSection").classList.add("hidden");
@@ -675,30 +816,48 @@ async function routeAuthenticatedUser(authUser) {
   renderUser();
   await loadRecords();
 
-  notify("登入成功。租借仍是本機測試，尚未同步 OneDrive。");
+  notify(
+    "登入成功。租借仍是本機測試，尚未同步 OneDrive。"
+  );
 }
 
 /*
- * 本機操作前再讀取服務端審核狀態。
- * 這仍不能讓 IndexedDB 成為安全後端；
- * 正式租借必須另建有權限控制的雲端 API。
- */
+  每次本機租借操作前重新讀取後端核准狀態。
+  這不是正式租借的安全後端：
+  IndexedDB 仍可由裝置使用者修改。
+  正式版必須建立雲端租借資料表與後端權限。
+*/
 async function requireApprovedUser() {
-  if (!sb || !user) throw new Error("請先登入。");
+  if (!sb || !user) {
+    throw new Error("請先登入。");
+  }
 
   const {data, error} = await sb.auth.getUser();
-  if (error || !data.user || data.user.id !== user.code) {
+
+  if (error || !data.user ||
+      data.user.id !== user.code) {
     throw new Error("登入已失效，請登出後重新登入。");
   }
 
+  if (!data.user.email_confirmed_at ||
+      !isCompanyEmail(data.user.email || "")) {
+    throw new Error("帳號信箱資格不符，請重新登入。");
+  }
+
   const application = await loadApplication(data.user);
+
   if (application.status !== "approved") {
-    throw new Error("帳號目前未核准，請登出並聯繫管理員。");
+    throw new Error(
+      "帳號目前未核准，請登出並聯繫管理員。"
+    );
   }
 }
 
+/* ---------- 帳號註冊／上傳駕照 ---------- */
+
 $("registerForm").addEventListener("submit", async event => {
   event.preventDefault();
+
   if (!sb || authBusy) return;
 
   authBusy = true;
@@ -707,7 +866,8 @@ $("registerForm").addEventListener("submit", async event => {
   try {
     if (!draftApplicant) {
       const name = $("applicantName").value.trim();
-      const email = $("applicantEmail").value.trim().toLowerCase();
+      const email =
+        $("applicantEmail").value.trim().toLowerCase();
       const phone = $("applicantPhone").value.trim();
       const password = $("applicantPassword").value;
 
@@ -716,11 +876,15 @@ $("registerForm").addEventListener("submit", async event => {
       }
 
       if (!isCompanyEmail(email)) {
-        throw new Error("請使用 xxxx@ky-post.com 公司信箱。");
+        throw new Error(
+          "請使用 xxxx@ky-post.com 公司信箱。"
+        );
       }
 
       if (!isStrongPassword(password)) {
-        throw new Error("密碼至少 10 碼，包含大寫、小寫英文及數字。");
+        throw new Error(
+          "密碼至少 10 碼，包含大寫、小寫英文及數字。"
+        );
       }
 
       if (password !== $("confirmPassword").value) {
@@ -740,8 +904,10 @@ $("registerForm").addEventListener("submit", async event => {
 
       if (data.session) {
         await sb.auth.signOut();
+
         throw new Error(
-          "後端未啟用 Confirm email。請先開啟信箱驗證再繼續。"
+          "後端未啟用 Confirm email。" +
+          "請先到 Supabase 開啟信箱驗證再繼續。"
         );
       }
 
@@ -750,23 +916,37 @@ $("registerForm").addEventListener("submit", async event => {
       renderUser();
 
       notify(
-        "若此信箱可申請，系統會寄送驗證信。" +
-        "請查看收件匣及垃圾郵件；驗證後登入，再上傳駕照。"
+        "若此信箱可申請，系統會寄送驗證信。\n" +
+        "請查看收件匣及垃圾郵件；驗證後登入，再上傳駕照。\n" +
+        "若未收到信，可能需要設定 Supabase SMTP。"
       );
       return;
     }
 
     if (!$("privacyConsent").checked) {
-      throw new Error("請先閱讀並勾選資料處理說明。");
+      throw new Error(
+        "請先閱讀並勾選資料處理說明。"
+      );
     }
 
     const {data, error} = await sb.auth.getUser();
+
     if (error) throw error;
 
     if (!data.user ||
         data.user.id !== draftApplicant.user_id ||
         !data.user.email_confirmed_at) {
-      throw new Error("登入狀態已失效，請返回登入重新操作。");
+      throw new Error(
+        "登入狀態已失效，請返回登入重新操作。"
+      );
+    }
+
+    const latest = await loadApplication(data.user);
+
+    if (latest.status !== "draft") {
+      throw new Error(
+        "申請已不是草稿狀態，請返回登入查看審核結果。"
+      );
     }
 
     const frontFile = $("licenseFront").files[0];
@@ -779,83 +959,112 @@ $("registerForm").addEventListener("submit", async event => {
     const back = await toJpegBlob(backFile);
 
     for (const [side, blob] of [
-      ["front", front], ["back", back]
+      ["front", front],
+      ["back", back]
     ]) {
       const {error: uploadError} = await sb.storage
         .from("license-staging")
         .upload(`${data.user.id}/${side}.jpg`, blob, {
-          contentType:"image/jpeg",
-          upsert:true
+          contentType: "image/jpeg",
+          upsert: true
         });
 
       if (uploadError) {
-        throw new Error("照片上傳失敗：" + uploadError.message);
+        throw new Error(
+          "照片上傳失敗：" + uploadError.message
+        );
       }
     }
 
+    // 後端須存在 submit_application(consent boolean)。
     const {error: submitError} = await sb.rpc(
-      "submit_application", {consent:true}
+      "submit_application",
+      {consent: true}
     );
 
     if (submitError) {
-      throw new Error("送審失敗：" + submitError.message);
+      throw new Error(
+        "送審失敗：" + submitError.message
+      );
     }
 
     await sb.auth.signOut();
+
     draftApplicant = null;
     resetRegistration();
     $("registerSection").classList.add("hidden");
     renderUser();
 
     notify(
-      "申請已送出待審核；照片已存入 Supabase 私有暫存空間。" +
-      "尚未存入 OneDrive。"
+      "申請已送出待審核。\n" +
+      "照片已存入 Supabase 私有暫存空間，尚未存入 OneDrive。"
     );
   } catch (error) {
-    notify(error.message || "申請未完成，請稍後重試。");
+    notify(errorText(error, "申請未完成，請稍後重試。"));
   } finally {
     $("applicantPassword").value = "";
     $("confirmPassword").value = "";
+
+    resetPasswordToggle(
+      "toggleRegisterPassword",
+      ["applicantPassword", "confirmPassword"]
+    );
+
     authBusy = false;
     refreshButtons();
   }
 });
 
+/* ---------- 登入 ---------- */
+
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
+
   if (!sb || authBusy) return;
 
-  const email = $("loginEmail").value.trim().toLowerCase();
+  const email =
+    $("loginEmail").value.trim().toLowerCase();
 
   if (!isCompanyEmail(email)) {
-    return notify("請使用 @ky-post.com 公司信箱。");
+    notify("請使用 @ky-post.com 公司信箱。");
+    return;
   }
 
   authBusy = true;
   refreshButtons();
 
   try {
-    const {data, error} = await sb.auth.signInWithPassword({
-      email,
-      password:$("loginPassword").value
-    });
+    const {data, error} =
+      await sb.auth.signInWithPassword({
+        email,
+        password: $("loginPassword").value
+      });
 
     if (error) throw error;
+
     await routeAuthenticatedUser(data.user);
   } catch (error) {
-    await sb.auth.signOut();
-    user = null;
-    draftApplicant = null;
-    $("registerSection").classList.add("hidden");
-    renderUser();
-    notify(error.message || "登入失敗。");
+    try {
+      await sb.auth.signOut();
+    } catch {
+      // 清除頁面狀態仍會繼續執行。
+    }
+
+    clearLocalLogin();
+    notify(errorText(error, "登入失敗。"));
   } finally {
     $("loginPassword").value = "";
-    resetPasswordToggle("toggleLoginPassword", ["loginPassword"]);
+
+    resetPasswordToggle(
+      "toggleLoginPassword", ["loginPassword"]
+    );
+
     authBusy = false;
     refreshButtons();
   }
 });
+
+/* ---------- 登出與閒置處理 ---------- */
 
 function clearLocalLogin() {
   user = null;
@@ -868,10 +1077,14 @@ function clearLocalLogin() {
   $("tripForm").reset();
 
   resetRegistration();
-  resetPasswordToggle("toggleLoginPassword", ["loginPassword"]);
 
-  $("tripDialog").close();
-  $("detailDialog").close();
+  resetPasswordToggle(
+    "toggleLoginPassword", ["loginPassword"]
+  );
+
+  if ($("tripDialog").open) $("tripDialog").close();
+  if ($("detailDialog").open) $("detailDialog").close();
+
   $("detailContent").replaceChildren();
 
   photos = [];
@@ -884,54 +1097,73 @@ function clearLocalLogin() {
 }
 
 async function signOut(message = "已登出。") {
-  if (authBusy || bookingBusy || saveBusy || photoBusy) {
-    return notify("請等待目前操作完成，再登出。");
+  if (anyBusy()) {
+    notify("請等待目前操作完成，再登出。");
+    return;
   }
 
   authBusy = true;
   refreshButtons();
 
   try {
-    if (sb) await sb.auth.signOut();
+    if (sb) {
+      const {error} = await sb.auth.signOut();
+      if (error) throw error;
+    }
+
+    notify(message);
+  } catch (error) {
+    notify(
+      "已清除本頁登入畫面，但服務端登出未確認。\n" +
+      errorText(error, "請關閉頁面並重新登入。")
+    );
   } finally {
     clearLocalLogin();
     authBusy = false;
     refreshButtons();
-    notify(message);
   }
 }
 
-$("logout").onclick = () => signOut();
+$("logout").addEventListener("click", () => {
+  signOut();
+});
 
 ["pointerdown", "keydown", "input"].forEach(eventName => {
   document.addEventListener(eventName, () => {
-    if (user || draftApplicant) lastActivity = Date.now();
-  }, {passive:true});
+    if (user || draftApplicant) {
+      lastActivity = Date.now();
+    }
+  }, {passive: true});
 });
 
 setInterval(() => {
   if ((user || draftApplicant) &&
-      !authBusy && !bookingBusy && !saveBusy && !photoBusy &&
+      !anyBusy() &&
       Date.now() - lastActivity >= IDLE_MS) {
     signOut("閒置超過 30 分鐘，已登出。");
   }
 }, 15000);
 
-/* ---------- 本機資料庫：保留原本資料庫名称 ---------- */
+/* ---------- 本機 IndexedDB ---------- */
 
 function requestResult(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(
+      request.error || new Error("本機資料庫操作失敗。")
+    );
   });
 }
 
 async function openDatabase() {
-  const request = indexedDB.open("ky-car-test-v1", 1);
+  const request =
+    indexedDB.open("ky-car-test-v1", 1);
 
   request.onupgradeneeded = () => {
     if (!request.result.objectStoreNames.contains("records")) {
-      request.result.createObjectStore("records", {keyPath:"id"});
+      request.result.createObjectStore(
+        "records", {keyPath: "id"}
+      );
     }
   };
 
@@ -940,12 +1172,22 @@ async function openDatabase() {
 
 function writeRecord(record) {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction("records", "readwrite");
+    const transaction =
+      db.transaction("records", "readwrite");
+
     transaction.objectStore("records").put(record);
 
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
+
+    transaction.onerror = () => reject(
+      transaction.error ||
+      new Error("本機資料儲存失敗。")
+    );
+
+    transaction.onabort = () => reject(
+      transaction.error ||
+      new Error("本機資料儲存已中止。")
+    );
   });
 }
 
@@ -958,16 +1200,22 @@ async function loadRecords() {
 
   records = await requestResult(
     db.transaction("records", "readonly")
-      .objectStore("records").getAll()
+      .objectStore("records")
+      .getAll()
   );
 
-  records.sort((a,b) => b.createdAt - a.createdAt);
+  records.sort(
+    (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+  );
+
   renderRecords();
 }
 
 function renderRecords() {
   const visible = user
-    ? records.filter(record => record.employee.code === user.code)
+    ? records.filter(
+        record => record.employee?.code === user.code
+      )
     : [];
 
   if (!visible.length) {
@@ -979,36 +1227,53 @@ function renderRecords() {
   $("records").innerHTML = visible.map(record => {
     const id = escapeHtml(record.id);
 
-    let actions = `<button data-action="detail"
-      data-id="${id}" class="secondary">查看</button>`;
+    let actions = `
+      <button data-action="detail"
+        data-id="${id}" class="secondary">查看</button>
+    `;
 
     if (record.status === "booked") {
-      actions += `<button data-action="pickup"
-        data-id="${id}">取車</button>
-        <button data-action="cancel" data-id="${id}"
-        class="danger">取消預約</button>`;
+      actions += `
+        <button data-action="pickup"
+          data-id="${id}">取車</button>
+        <button data-action="cancel"
+          data-id="${id}" class="danger">取消預約</button>
+      `;
     }
 
     if (record.status === "using") {
-      actions += `<button data-action="return"
-        data-id="${id}">還車</button>`;
+      actions += `
+        <button data-action="return"
+          data-id="${id}">還車</button>
+      `;
     }
 
-    return `<div class="record">
-      <span class="badge">${escapeHtml(statusLabel(record.status))}</span>
-      <p><strong>${escapeHtml(record.employee.name)}</strong></p>
-      <p>${escapeHtml(formatTime(record.start))}
-      <br>至 ${escapeHtml(formatTime(record.end))}</p>
-      <p>用途：${escapeHtml(record.purpose)}</p>
-      <p class="small">僅存本機／尚未同步雲端</p>
-      <div class="actions">${actions}</div>
-    </div>`;
+    return `
+      <div class="record">
+        <span class="badge">
+          ${escapeHtml(statusLabel(record.status))}
+        </span>
+        <p><strong>
+          ${escapeHtml(record.employee.name)}
+        </strong></p>
+        <p>
+          ${escapeHtml(formatTime(record.start))}
+          <br>至 ${escapeHtml(formatTime(record.end))}
+        </p>
+        <p>用途：${escapeHtml(record.purpose)}</p>
+        <p class="small">僅存本機／尚未同步雲端</p>
+        <div class="actions">${actions}</div>
+      </div>
+    `;
   }).join("");
 }
 
+/* ---------- 本機預約 ---------- */
+
 $("bookingForm").addEventListener("submit", async event => {
   event.preventDefault();
-  if (!user || bookingBusy || !db) return;
+
+  if (!user || !db || anyBusy()) return;
 
   bookingBusy = true;
   refreshButtons();
@@ -1017,45 +1282,60 @@ $("bookingForm").addEventListener("submit", async event => {
     await requireApprovedUser();
     await loadRecords();
 
-    const start = new Date($("startTime").value).getTime();
-    const end = new Date($("endTime").value).getTime();
+    const start =
+      new Date($("startTime").value).getTime();
+    const end =
+      new Date($("endTime").value).getTime();
     const purpose = $("purpose").value.trim();
 
     if (!Number.isFinite(start) ||
-        !Number.isFinite(end) || end <= start) {
-      throw new Error("還車時間必須晚於取車時間。");
+        !Number.isFinite(end) ||
+        end <= start) {
+      throw new Error(
+        "還車時間必須晚於取車時間。"
+      );
     }
 
     if (start < Date.now() - 60000) {
-      throw new Error("請選擇現在或未來的取車時間。");
+      throw new Error(
+        "請選擇現在或未來的取車時間。"
+      );
     }
 
-    if (!purpose) throw new Error("請填寫使用用途。");
+    if (!purpose) {
+      throw new Error("請填寫使用用途。");
+    }
 
     const conflict = records.some(record =>
       record.status !== "cancelled" &&
-      start < record.end && end > record.start
+      start < record.end &&
+      end > record.start
     );
 
     if (conflict) {
-      throw new Error("此時段已有本機預約，請選擇其他時間。");
+      throw new Error(
+        "此時段已有本機預約，請選擇其他時間。"
+      );
     }
 
     await writeRecord({
-      id:crypto.randomUUID(),
-      employee:{...user},
-      start, end, purpose,
-      status:"booked",
-      createdAt:Date.now(),
-      pickup:null,
-      returned:null
+      id: crypto.randomUUID(),
+      employee: {...user},
+      start,
+      end,
+      purpose,
+      status: "booked",
+      createdAt: Date.now(),
+      pickup: null,
+      returned: null
     });
 
     $("bookingForm").reset();
     await loadRecords();
+
     notify("預約已儲存於本機，尚未同步雲端。");
   } catch (error) {
-    notify(error.message || "本機預約儲存失敗。");
+    notify(errorText(error, "本機預約儲存失敗。"));
   } finally {
     bookingBusy = false;
     refreshButtons();
@@ -1065,7 +1345,9 @@ $("bookingForm").addEventListener("submit", async event => {
 /* ---------- 照片壓縮 ---------- */
 
 async function compressPhoto(file) {
-  if (!file) throw new Error("請選擇照片。");
+  if (!file) {
+    throw new Error("請選擇照片。");
+  }
 
   if (!["image/jpeg", "image/png"].includes(file.type)) {
     throw new Error("請使用 JPEG 或 PNG。");
@@ -1097,13 +1379,29 @@ async function compressPhoto(file) {
     );
 
     const output = document.createElement("canvas");
-    output.width = Math.max(1, Math.round(image.width * scale));
-    output.height = Math.max(1, Math.round(image.height * scale));
+
+    output.width = Math.max(
+      1, Math.round(image.width * scale)
+    );
+
+    output.height = Math.max(
+      1, Math.round(image.height * scale)
+    );
 
     const context = output.getContext("2d");
+
+    if (!context) {
+      throw new Error("瀏覽器無法處理圖片。");
+    }
+
     context.fillStyle = "#fff";
-    context.fillRect(0, 0, output.width, output.height);
-    context.drawImage(image, 0, 0, output.width, output.height);
+    context.fillRect(
+      0, 0, output.width, output.height
+    );
+
+    context.drawImage(
+      image, 0, 0, output.width, output.height
+    );
 
     return output.toDataURL("image/jpeg", 0.8);
   } finally {
@@ -1114,7 +1412,7 @@ async function compressPhoto(file) {
 async function toJpegBlob(file) {
   const dataUrl = await compressPhoto(file);
   const response = await fetch(dataUrl);
-  return await response.blob();
+  return response.blob();
 }
 
 function isImageDataUrl(src) {
@@ -1127,30 +1425,24 @@ function renderPhotos() {
 
   photos.forEach(src => {
     if (!isImageDataUrl(src)) return;
+
     const image = new Image();
     image.src = src;
     image.alt = "本次車況照片";
+
     $("photoPreview").append(image);
   });
 }
 
-function refreshTripButtons() {
-  const busy = saveBusy || photoBusy;
-  $("photoInput").disabled = busy;
-  $("clearPhotos").disabled = busy;
-  $("clearSignature").disabled = busy;
-  $("saveTrip").disabled = busy;
-  $("closeTrip").disabled = busy;
-  refreshButtons();
-}
-
 $("photoInput").addEventListener("change", async event => {
   const file = event.target.files[0];
+
   if (!file || photoBusy || saveBusy) return;
 
   if (photos.length >= 8) {
     event.target.value = "";
-    return alert("最多加入 8 張照片。");
+    alert("最多加入 8 張照片。");
+    return;
   }
 
   photoBusy = true;
@@ -1160,7 +1452,7 @@ $("photoInput").addEventListener("change", async event => {
     photos.push(await compressPhoto(file));
     renderPhotos();
   } catch (error) {
-    alert(error.message);
+    alert(errorText(error, "照片處理失敗。"));
   } finally {
     photoBusy = false;
     event.target.value = "";
@@ -1168,12 +1460,13 @@ $("photoInput").addEventListener("change", async event => {
   }
 });
 
-$("clearPhotos").onclick = () => {
+$("clearPhotos").addEventListener("click", () => {
   if (photoBusy || saveBusy) return;
+
   photos = [];
   $("photoInput").value = "";
   renderPhotos();
-};
+});
 
 /* ---------- 手寫簽名 ---------- */
 
@@ -1185,18 +1478,23 @@ function clearSignature() {
 
 function point(event) {
   const rect = canvas.getBoundingClientRect();
+
   return {
-    x:(event.clientX - rect.left) * canvas.width / rect.width,
-    y:(event.clientY - rect.top) * canvas.height / rect.height
+    x: (event.clientX - rect.left) *
+      canvas.width / rect.width,
+    y: (event.clientY - rect.top) *
+      canvas.height / rect.height
   };
 }
 
 canvas.addEventListener("pointerdown", event => {
   if (saveBusy) return;
+
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
 
   const p = point(event);
+
   ctx.beginPath();
   ctx.moveTo(p.x, p.y);
   ctx.lineTo(p.x + 0.1, p.y + 0.1);
@@ -1208,6 +1506,7 @@ canvas.addEventListener("pointerdown", event => {
 
 canvas.addEventListener("pointermove", event => {
   if (!drawing || saveBusy) return;
+
   event.preventDefault();
 
   const p = point(event);
@@ -1215,17 +1514,21 @@ canvas.addEventListener("pointermove", event => {
   ctx.stroke();
 });
 
-["pointerup", "pointercancel", "lostpointercapture"].forEach(name => {
-  canvas.addEventListener(name, () => {
+[
+  "pointerup",
+  "pointercancel",
+  "lostpointercapture"
+].forEach(eventName => {
+  canvas.addEventListener(eventName, () => {
     drawing = false;
   });
 });
 
-$("clearSignature").onclick = () => {
+$("clearSignature").addEventListener("click", () => {
   if (!saveBusy) clearSignature();
-};
+});
 
-/* ---------- 取還車 ---------- */
+/* ---------- 本機取還車 ---------- */
 
 function openTrip(record, stage) {
   activeId = record.id;
@@ -1236,37 +1539,56 @@ function openTrip(record, stage) {
   clearSignature();
   renderPhotos();
 
-  $("tripTitle").textContent =
-    stage === "pickup" ? "取車確認" : "還車確認";
+  $("tripTitle").textContent = stage === "pickup"
+    ? "取車確認"
+    : "還車確認";
 
   $("tripInfo").textContent =
     `${record.employee.name}｜Toyota Cross｜RGA-1223`;
 
-  $("saveTrip").textContent =
-    stage === "pickup" ? "儲存並開始用車" : "儲存並完成還車";
+  $("saveTrip").textContent = stage === "pickup"
+    ? "儲存並開始用車"
+    : "儲存並完成還車";
 
-  $("mileage").min =
-    stage === "return" ? record.pickup.mileage : 0;
+  $("mileage").min = stage === "return"
+    ? record.pickup.mileage
+    : 0;
 
   refreshTripButtons();
   $("tripDialog").showModal();
 }
 
-$("closeTrip").onclick = () => {
-  if (!saveBusy && !photoBusy) $("tripDialog").close();
-};
+$("closeTrip").addEventListener("click", () => {
+  if (!saveBusy && !photoBusy) {
+    $("tripDialog").close();
+  }
+});
 
 $("tripDialog").addEventListener("cancel", event => {
-  if (saveBusy || photoBusy) event.preventDefault();
+  if (saveBusy || photoBusy) {
+    event.preventDefault();
+  }
 });
 
 $("tripForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (saveBusy || photoBusy || !db) return;
-  if (!photos.length) return alert("請至少加入 1 張照片。");
-  if (!hasSignature) return alert("請完成測試簽名。");
-  if (!$("confirmed").checked) return alert("請勾選確認欄位。");
+
+  if (!photos.length) {
+    alert("請至少加入 1 張照片。");
+    return;
+  }
+
+  if (!hasSignature) {
+    alert("請完成測試簽名。");
+    return;
+  }
+
+  if (!$("confirmed").checked) {
+    alert("請勾選確認欄位。");
+    return;
+  }
 
   saveBusy = true;
   drawing = false;
@@ -1276,30 +1598,47 @@ $("tripForm").addEventListener("submit", async event => {
     await requireApprovedUser();
     await loadRecords();
 
-    const record = records.find(item => item.id === activeId);
+    const record = records.find(
+      item => item.id === activeId
+    );
 
     if (!record || !user ||
-        record.employee.code !== user.code) {
+        record.employee?.code !== user.code) {
       throw new Error("找不到可操作的紀錄。");
     }
 
-    const expected = activeStage === "pickup" ? "booked" : "using";
+    if (!["pickup", "return"].includes(activeStage)) {
+      throw new Error("操作類型無效，請重新開啟紀錄。");
+    }
+
+    const expected = activeStage === "pickup"
+      ? "booked"
+      : "using";
 
     if (record.status !== expected) {
-      throw new Error("紀錄狀態已改變，請關閉後重新操作。");
+      throw new Error(
+        "紀錄狀態已改變，請關閉後重新操作。"
+      );
     }
 
     const mileage = Number($("mileage").value);
 
     if (!Number.isInteger(mileage) ||
-        mileage < 0 || mileage > 9999999) {
+        mileage < 0 ||
+        mileage > 9999999) {
       throw new Error("請輸入有效的整數里程。");
     }
 
     if (activeStage === "pickup") {
-      if (records.some(item =>
-        item.id !== record.id && item.status === "using")) {
-        throw new Error("本機顯示車輛仍在使用中，請先完成還車。");
+      const otherUsing = records.some(item =>
+        item.id !== record.id &&
+        item.status === "using"
+      );
+
+      if (otherUsing) {
+        throw new Error(
+          "本機顯示車輛仍在使用中，請先完成還車。"
+        );
       }
 
       if (Date.now() < record.start) {
@@ -1307,22 +1646,26 @@ $("tripForm").addEventListener("submit", async event => {
       }
 
       if (Date.now() >= record.end) {
-        throw new Error("預約時段已結束，請重新預約。");
+        throw new Error(
+          "預約時段已結束，請重新預約。"
+        );
       }
     } else {
       if (!record.pickup ||
           mileage < record.pickup.mileage) {
-        throw new Error("還車里程不能小於取車里程。");
+        throw new Error(
+          "還車里程不能小於取車里程。"
+        );
       }
     }
 
     const tripData = {
       mileage,
-      condition:$("condition").value.trim(),
-      photos:[...photos],
-      signature:canvas.toDataURL("image/png"),
-      confirmed:true,
-      savedAt:Date.now()
+      condition: $("condition").value.trim(),
+      photos: [...photos],
+      signature: canvas.toDataURL("image/png"),
+      confirmed: true,
+      savedAt: Date.now()
     };
 
     const updated = {...record};
@@ -1337,11 +1680,19 @@ $("tripForm").addEventListener("submit", async event => {
 
     await writeRecord(updated);
     await loadRecords();
+
     $("tripDialog").close();
 
-    notify("已更新本機租借狀態；照片與簽名尚未上傳雲端。");
+    photos = [];
+    renderPhotos();
+    clearSignature();
+    $("tripForm").reset();
+
+    notify(
+      "已更新本機租借狀態；照片與簽名尚未上傳雲端。"
+    );
   } catch (error) {
-    alert(error.message || "本機儲存失敗，請稍後重試。");
+    alert(errorText(error, "本機儲存失敗，請稍後重試。"));
   } finally {
     saveBusy = false;
     refreshTripButtons();
@@ -1352,32 +1703,40 @@ $("tripForm").addEventListener("submit", async event => {
 
 function stageDetail(title, data) {
   if (!data) {
-    return `<h3>${escapeHtml(title)}</h3>
-      <p class="small">尚未完成</p>`;
+    return `
+      <h3>${escapeHtml(title)}</h3>
+      <p class="small">尚未完成</p>
+    `;
   }
 
   const photoHtml = (data.photos || [])
     .filter(isImageDataUrl)
-    .map(src =>
-      `<img src="${escapeHtml(src)}"
-        alt="${escapeHtml(title)}照片">`
-    ).join("");
+    .map(src => `
+      <img src="${escapeHtml(src)}"
+        alt="${escapeHtml(title)}照片">
+    `)
+    .join("");
 
   const signatureHtml = isImageDataUrl(data.signature)
-    ? `<img class="signature-preview"
+    ? `
+      <img class="signature-preview"
         src="${escapeHtml(data.signature)}"
-        alt="${escapeHtml(title)}簽名">`
+        alt="${escapeHtml(title)}簽名">
+      `
     : '<p class="small">無可顯示簽名</p>';
 
-  return `<h3>${escapeHtml(title)}</h3>
+  return `
+    <h3>${escapeHtml(title)}</h3>
     <p>里程：${escapeHtml(data.mileage)} 公里</p>
     <p>車況：${escapeHtml(data.condition || "未填寫")}</p>
     <p class="small">
-      本機紀錄時間：${escapeHtml(formatTime(data.savedAt))}
+      本機紀錄時間：
+      ${escapeHtml(formatTime(data.savedAt))}
     </p>
     <div class="photos">${photoHtml}</div>
     <p>測試簽名：</p>
-    ${signatureHtml}`;
+    ${signatureHtml}
+  `;
 }
 
 function showDetail(record) {
@@ -1385,85 +1744,133 @@ function showDetail(record) {
     <p><strong>Toyota Cross｜RGA-1223</strong></p>
     <p>${escapeHtml(record.employee.name)}</p>
     <p>狀態：${escapeHtml(statusLabel(record.status))}</p>
-    <p>預約：${escapeHtml(formatTime(record.start))}
-      <br>至 ${escapeHtml(formatTime(record.end))}</p>
+    <p>
+      預約：${escapeHtml(formatTime(record.start))}
+      <br>至 ${escapeHtml(formatTime(record.end))}
+    </p>
     <p>用途：${escapeHtml(record.purpose)}</p>
     <div class="notice">僅存本機，尚未同步雲端。</div>
     ${stageDetail("取車", record.pickup)}
     <hr>
-    ${stageDetail("還車", record.returned)}`;
+    ${stageDetail("還車", record.returned)}
+  `;
 
   $("detailDialog").showModal();
 }
 
-$("closeDetail").onclick = () => $("detailDialog").close();
+$("closeDetail").addEventListener("click", () => {
+  $("detailDialog").close();
+  $("detailContent").replaceChildren();
+});
+
+/* ---------- 紀錄操作 ---------- */
 
 $("records").addEventListener("click", async event => {
-  const button = event.target.closest("button[data-action]");
-  if (!button || !user || saveBusy || bookingBusy) return;
+  const button =
+    event.target.closest("button[data-action]");
+
+  if (!button || !user || anyBusy()) return;
 
   const id = button.dataset.id;
   const action = button.dataset.action;
+
+  recordBusy = true;
   button.disabled = true;
+  refreshButtons();
 
   try {
     await requireApprovedUser();
     await loadRecords();
 
-    const record = records.find(item => item.id === id);
+    const record = records.find(
+      item => item.id === id
+    );
 
-    if (!record || record.employee.code !== user.code) {
+    if (!record ||
+        record.employee?.code !== user.code) {
       throw new Error("找不到目前帳號的紀錄。");
     }
 
     if (action === "detail") {
       showDetail(record);
-    } else if (action === "cancel" && record.status === "booked") {
+    } else if (
+      action === "cancel" &&
+      record.status === "booked"
+    ) {
       if (!confirm("確定取消這筆本機預約？")) return;
 
-      await writeRecord({...record, status:"cancelled"});
+      await writeRecord({
+        ...record,
+        status: "cancelled"
+      });
+
       await loadRecords();
       notify("本機預約已取消。");
-    } else if (action === "pickup" && record.status === "booked") {
+    } else if (
+      action === "pickup" &&
+      record.status === "booked"
+    ) {
       openTrip(record, "pickup");
-    } else if (action === "return" && record.status === "using") {
+    } else if (
+      action === "return" &&
+      record.status === "using"
+    ) {
       if (!record.pickup) {
-        throw new Error("取車資料不完整，無法還車。");
+        throw new Error(
+          "取車資料不完整，無法還車。"
+        );
       }
+
       openTrip(record, "return");
+    } else {
+      throw new Error(
+        "此紀錄目前不能執行該操作，請重新查看。"
+      );
     }
   } catch (error) {
-    notify(error.message || "操作失敗。");
+    notify(errorText(error, "操作失敗。"));
   } finally {
+    recordBusy = false;
     button.disabled = false;
+    refreshButtons();
   }
 });
 
-/* ---------- 啟動 ---------- */
+/* ---------- 啟動網站 ---------- */
 
 async function initialize() {
   try {
     await openDatabase();
     await loadRecords();
-  } catch {
+  } catch (error) {
     db = null;
-    notify("無法開啟本機資料庫。租借測試暫不可用。");
+
+    notify(
+      "無法開啟本機資料庫，租借測試暫不可用。\n" +
+      errorText(error, "請檢查瀏覽器儲存權限。")
+    );
   }
 
   if (!validConfiguration()) {
     $("authServiceStatus").textContent =
-      "尚未填入正確的 Project URL 與前端公開金鑰。" +
-      "請到 GitHub 修改 index.html，不要在 SQL Editor 貼 JavaScript。";
+      "Supabase 設定格式不正確。" +
+      "URL 必須是 https://專案編號.supabase.co，" +
+      "不能包含 /rest/v1/；金鑰必須是 Publishable key。";
+
     renderUser();
     return;
   }
 
   if (!window.supabase) {
     $("authServiceStatus").textContent =
-      "認證 SDK 載入失敗，請檢查網路後重新整理。";
+      "Supabase SDK 載入失敗，請檢查網路後重新整理。";
+
     renderUser();
     return;
   }
+
+  authBusy = true;
+  refreshButtons();
 
   try {
     sb = window.supabase.createClient(
@@ -1471,36 +1878,53 @@ async function initialize() {
       SUPABASE_ANON_KEY,
       {
         auth: {
-          persistSession:false,
-          autoRefreshToken:true,
-          detectSessionInUrl:true
+          persistSession: false,
+          autoRefreshToken: true,
+          detectSessionInUrl: true
         }
       }
     );
 
     $("authServiceStatus").textContent =
-      "已設定 Supabase 連線；請用測試帳號確認後端是否可用。" +
+      "Supabase 連線設定已載入。" +
+      "請用測試帳號確認金鑰、寄信及資料庫設定是否可用。" +
       "忘記密碼功能尚未開放。";
 
-    authBusy = true;
     renderUser();
 
+    // getSession 會等待 SDK 處理驗證信返回的登入資訊。
     const {data, error} = await sb.auth.getSession();
+
     if (error) throw error;
 
-    // 驗證信返回網站時，接續申請。
+    // SDK 處理後移除網址中的登入 token，避免留在網址列。
+    if (/access_token=|refresh_token=/.test(location.hash)) {
+      history.replaceState(
+        null,
+        "",
+        location.pathname + location.search
+      );
+    }
+
     if (data.session?.user) {
-      if (/access_token=|refresh_token=|error=/.test(location.hash)) {
-        history.replaceState(
-          null, "", location.pathname + location.search
-        );
-      }
-      await routeAuthenticatedUser(data.session.user);
+      await routeAuthenticatedUser(
+        data.session.user
+      );
     }
   } catch (error) {
-    if (sb) await sb.auth.signOut();
+    if (sb) {
+      try {
+        await sb.auth.signOut();
+      } catch {
+        // 仍清除本頁登入狀態。
+      }
+    }
+
     clearLocalLogin();
-    notify(error.message || "初始化失敗，請重新登入。");
+
+    notify(
+      errorText(error, "初始化失敗，請重新登入。")
+    );
   } finally {
     authBusy = false;
     refreshButtons();
@@ -1508,6 +1932,7 @@ async function initialize() {
 }
 
 renderUser();
+renderRecords();
 initialize();
 </script>
 </body>
