@@ -42,7 +42,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 @media(max-width:620px){header{padding:14px 0}.stats{grid-template-columns:1fr 1fr;gap:8px}.stat,article{padding:13px}.stat strong{font-size:24px}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0}nav button{padding:8px 1px;font-size:14px}.row{gap:7px}button{padding:8px 11px}#identity{width:100%;overflow-wrap:anywhere}}
 </style></head>
 <body>
-<header><div class="wrap row between"><div><small>KY 公務車　／　最終測試版 08</small><h1>管理後台</h1></div><a href="./" id="back">返回用車系統</a></div></header>
+<header><div class="wrap row between"><div><small>KY 公務車　／　最終測試版 09</small><h1>管理後台</h1></div><a href="./" id="back">返回用車系統</a></div></header>
 <main>
 <p id="notice" role="status" hidden></p>
 <form id="login" class="box">
@@ -52,6 +52,29 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <button id="submit">登入管理後台</button></form>
 <section id="workspace" hidden>
 <div class="row between"><small id="identity"></small><div class="row"><button id="refresh" class="light">重新整理</button><button id="logout" class="light">登出</button></div></div>
+<details id="integrations" class="box" style="margin-top:14px">
+<summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
+<p id="officeStatus" role="status" style="margin:12px 0">查詢中…</p>
+<div class="row"><button id="checkOffice" class="light">重新查詢</button><button id="moveOld" hidden>驗證並搬移舊駕照</button></div>
+<h3 style="margin-top:18px">1　連結公司帳號</h3>
+<ol style="padding-left:20px">
+<li>確認 Ray 的 OneDrive「租車照片」只允許授權人員存取，且 Ray 可編輯指定的 Excel 活頁簿。系統會新增 KY_RGA1223_log 工作表，不覆蓋原表。</li>
+<li>請 IT 到 <a target="_blank" rel="noopener" href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">Microsoft Entra 應用程式註冊</a>，新增 KY 公務車，限公司單一租用戶。「驗證」→「允許公用用戶端流程」設為是。</li>
+<li>在 API 權限新增 Microsoft Graph 委派權限 User.Read、Files.ReadWrite、Mail.Send、offline_access，公司要求時由 IT 同意。這些權限可存取登入者的檔案並代表他寄信，僅使用公司核准的帳號。</li>
+<li>將「概觀」的兩個識別碼填入下方。無須用戶端密碼。按「產生連結碼」後，在 Microsoft 網站輸入本頁剛產生的碼，核對公司及應用程式名稱並登入 Ray 公司帳號。回本頁按「完成連結」。</li>
+<li>連結後會自動處理排隊中的 Excel 紀錄及通知信。按「驗證並搬移舊駕照」，每批最多六張，直到舊檔為 0。取還車照片請由使用者在原裝置的租借頁按「同步本機待傳照片」。</li>
+</ol>
+<label for="tenant">目錄（租用戶）識別碼</label><input id="tenant" autocomplete="off">
+<label for="clientID">應用程式（用戶端）識別碼</label><input id="clientID" autocomplete="off">
+<div class="row"><button id="beginLink">產生連結碼</button><button id="endLink" class="light">完成連結</button></div>
+<p id="linkCode" role="status"></p><a href="https://microsoft.com/devicelogin" target="_blank" rel="noopener" id="msLogin" hidden>前往 Microsoft 驗證</a>
+<h3 style="margin-top:18px">2　套用繁體中文確認信</h3>
+<p>到 <a target="_blank" rel="noopener" href="https://supabase.com/dashboard/project/ixhdwijfaoyzluyyaczw/auth/templates">Supabase Email Templates</a> 選 Confirm signup，主旨填「KY 公務車｜請確認申請」，貼入下方內容後儲存。請保留驗證連結變數。</p>
+<textarea id="mailTemplate" readonly rows="5">&lt;p&gt;已收到申請，請點選網址以確認申請。&lt;/p&gt;
+&lt;p&gt;&lt;a href="{{ .ConfirmationURL }}"&gt;{{ .ConfirmationURL }}&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;如有問題請洽Ray #187&lt;/p&gt;</textarea>
+<button id="copyMail" class="light">複製信件內容</button>
+</details>
 <div id="stats" class="stats"></div>
 <div id="banner" class="row between warn" hidden><b id="bannerText"></b><button data-page="service">查看保養</button></div>
 <nav aria-label="管理項目">
@@ -98,6 +121,7 @@ function closeDetail(){
  $("note").value="";if($("detail").open)$("detail").close();
 }
 function clear(){
+ $("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
  $("search").value="";$("pw").value="";$("workspace").hidden=true;$("login").hidden=!!bridge;
@@ -184,7 +208,7 @@ async function photos(){
   fig.textContent="讀取駕照"+label+"…";$("photos").append(fig);
   (async()=>{
     const path=id+"/"+side+".jpg";
-    const {data,error}=await (bridge?bridge.photo(path):sdk.storage.from("ky-license-staging").download(path));
+    const {data,error}=await (bridge?bridge.photo(path):office("photo",{path}));
     if(rev!==revision)return;
     if(error||!data?.size)throw new Error();
     const url=URL.createObjectURL(data);urls.push(url);
@@ -214,7 +238,7 @@ function openItem(id){
    const b=trip(id);selected=b;title=name(b.person)+" · "+state[b.status];
    info=["RGA-1223　"+b.purpose,"預約　"+time(b.start)+" — "+time(b.end),
      "取車　"+time(b.outAt)+"　"+km(b.pickup),"還車　"+time(b.inAt)+"　"+km(b.returned),
-     b.cancelled?"取消　"+time(b.cancelled):"", "車況照片與簽名只存於取還車的原裝置。"].filter(Boolean).join("\n");
+     b.cancelled?"取消　"+time(b.cancelled):"", "車況照請至公司 OneDrive 租車照片資料夾查看，待同步資料及簽名只在原裝置。"].filter(Boolean).join("\n");
    if(b.status==="booked")actions=button("cancel","取消預約","danger");
  }
  $("title").textContent=title;$("info").textContent=info;$("commands").innerHTML=actions;
@@ -271,6 +295,44 @@ setInterval(checkIdle,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkIdle();});
 window.addEventListener("pagehide",()=>{if(me)clear();});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+async function office(op,data={},blob=null){
+ const client=sdk;
+ const token=(await client.auth.getSession()).data.session?.access_token;
+ if(!token)throw new Error("請重新登入");
+ const u=new URL(SUPABASE_URL+"/functions/v1/ky-office");
+ u.searchParams.set("op",op);
+ if(blob)u.searchParams.set("path",data.path);
+ const r=await fetch(u,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":blob?"image/jpeg":"application/json"},body:blob||JSON.stringify(data),cache:"no-store"});
+ if(op==="photo"&&r.ok)return {data:await r.blob()};
+ const body=await r.json();
+ if(body.legacy&&op==="photo")return client.storage.from("ky-license-staging").download(data.path);
+ if(!r.ok)throw new Error(body.error||"連線失敗，請重新登入或稍後再試");
+ return body;
+}
+
+const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
+async function officeStatus(){
+ const info=await service("status");
+ if(!me)return;
+ $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · Excel 待寫入 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue||"");
+ $("moveOld").hidden=!info.connected||!info.legacy;
+}
+$("integrations").ontoggle=()=>{if($("integrations").open)run(officeStatus)};
+$("checkOffice").onclick=()=>run(officeStatus);
+$("beginLink").onclick=()=>run(async()=>{
+ const r=await service("begin",{app:$("clientID").value.trim(),tenant:$("tenant").value.trim()});
+ if(!me)return;
+ $("linkCode").textContent="Microsoft 連結碼 "+r.code+"（請勿轉傳）";$("msLogin").hidden=false;
+});
+$("endLink").onclick=()=>run(async()=>{
+ await service("complete");$("linkCode").textContent="";$("msLogin").hidden=true;await officeStatus();tell("已連結，請確認 Excel 與寄信佇列狀態。");
+});
+$("moveOld").onclick=()=>run(async()=>{
+ if(!confirm("已確認 OneDrive 資料夾權限？每張照片會先上傳並比對內容，確認一致後才刪除 Supabase 原檔。"))return;
+ const r=await service("migrate");await officeStatus();tell("已搬移並核對 "+r.count+" 張。");
+});
+$("copyMail").onclick=async()=>{try{await navigator.clipboard.writeText($("mailTemplate").value);tell("已複製中文信件範本。");}catch{$("mailTemplate").select();tell("請複製選取的文字。");}};
+
 if(window.parent!==window){
  try{bridge=window.parent.kyConsoleBridge(window);}catch{}
  if(!bridge){$("login").hidden=true;tell("請直接開啟管理後台。",true);}
