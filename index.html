@@ -138,6 +138,11 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 #servicePanel p{margin:4px 0}
 #meterHint{margin:6px 0}
 #viewCount{font-weight:400;color:#52677e}
+.schedule{background:#eef5fa;border-radius:12px;padding:14px;line-height:1.55}
+#slots{margin-top:8px;max-height:210px;overflow:auto;font-size:14px}
+#slots p{padding:8px 0;margin:0;border-top:1px solid #d5e1ea}
+.schedule .row{align-items:center}
+#bookingResult{font-weight:600;line-height:1.6}
 </style>
 </head>
 <body>
@@ -146,7 +151,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-TRIP-06｜橫式簽名與取還車提醒
+    版本 KY-TRIP-07｜共用預約與即時取消
   </p>
 </header>
 
@@ -155,7 +160,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
     <strong>測試版</strong><br>
     帳號、申請資料及駕照存於 Supabase。
     駕照為私有圖片，預覽連結有效 5 分鐘。<br>
-    里程與保養提醒跨裝置共用。預約、車況照片及簽名只存此瀏覽器；
+    預約、里程與保養提醒跨裝置共用。車況照片及簽名只存此瀏覽器；
     尚未串接 OneDrive、Excel 或 Outlook。
     請先使用測試資料。
   </div>
@@ -366,7 +371,14 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 
     <div id="rentalSection" class="hidden">
       <section>
-        <h2>本機預約</h2>
+        <h2>RGA-1223 · 共用預約</h2>
+        <div class="schedule">
+          <strong>已占用時段</strong>
+          <div id="slots"></div>
+          <div class="row"><button type="button" id="refreshSlots" class="secondary">更新時段</button>
+          <span class="small" id="syncStatus" role="status">讀取中…</span></div>
+        </div>
+        <p class="small">取消或完成還車後即釋放時段。畫面每 15 秒更新，送出時會再次核對。</p>
         <p class="small">可提前 30 分鐘取車。使用中會於還車前 30 分鐘顯示站內提醒。</p>
         <form id="bookingForm">
           <label for="startTime">取車時間</label>
@@ -380,17 +392,18 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 
           <div class="row">
             <button id="bookingButton" type="submit">
-              確認本機預約
+              確認預約
             </button>
           </div>
         </form>
+        <p id="bookingResult" role="status"></p>
       </section>
 
       <section>
-        <h2>我的本機租借紀錄</h2>
+        <h2>我的租借紀錄</h2>
         <p class="small">
           關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認提醒設為 30 分鐘前。取消或提前還車後，請自行刪除行事曆事件。<br>
-          預約與時段檢查僅限此瀏覽器，不同手機不會同步。
+          舊版本機預約不會占用共用時段。仍要使用時，請按「同步舊預約」。
         </p>
         <div id="records"></div>
       </section>
@@ -449,7 +462,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   </div></div>
 </dialog>
 <dialog id="detailDialog">
-  <h2>本機租借詳細紀錄</h2>
+  <h2>租借詳細紀錄</h2>
   <div id="detailContent"></div>
   <div class="row">
     <button id="closeDetail" type="button">關閉</button>
@@ -593,7 +606,7 @@ function setBusy(value) {
     $("registerButton").disabled = true;
   }
 
-  if (!db) $("bookingButton").disabled = true;
+  if (!sb) $("bookingButton").disabled = true;
   updateMailButtons();
 }
 
@@ -915,7 +928,7 @@ async function refreshAccount() {
     }
   }
   try { if (application?.status === "approved") await loadRecords(); }
-  catch (error) { $("connectionStatus").textContent = "本機紀錄讀取失敗：" + error.message; }
+  catch (error) { $("connectionStatus").textContent = "預約同步失敗：" + error.message; }
 }
 
 function renderDashboard() {
@@ -1448,6 +1461,8 @@ $("adminList").onclick = async event => {
 
 /* ---------- 路由、登出與閒置 ---------- */
 function clearRentalView() {
+  clearSchedule();
+  $("bookingResult").textContent="";
   records = [];
   clearCalendarURLs();
   refreshReturnNotice();
@@ -1613,22 +1628,101 @@ function writeRecord(record) {
   });
 }
 
-async function loadRecords() {
-  const epoch = authEpoch;
-  if (!db || !authUser || application?.status !== "approved") {
-    records = [];
+let bookingSeq=0, sharedSlots=[], lastSchedule="", polling=false;
+function clearSchedule(){
+  bookingSeq++;
+  sharedSlots=[];
+  lastSchedule="";
+  $("slots").replaceChildren();
+  $("syncStatus").textContent="尚未同步";
+}
+function displaySchedule(){
+  $("slots").replaceChildren();
+  const upcoming=sharedSlots.filter(s=>s.status==="using" || s.end>Date.now());
+  if(!upcoming.length) $("slots").textContent="目前沒有已占用的時段。";
+  for(const s of upcoming){
+    const line=document.createElement("p");
+    line.textContent=(s.own?"我的":"其他人")+(s.status==="using"?"使用中":"已預約")+" · "+timeText(s.start)+" 至 "+timeText(s.end);
+    $("slots").append(line);
+  }
+  $("syncStatus").textContent="已同步 · "+new Date().toLocaleTimeString("zh-TW",{hour12:false});
+}
+function combineBookings(mine,local){
+  const owned=local.filter(r=>r.employee?.code===authUser.id);
+  const byId=new Map(owned.map(r=>[r.id,r]));
+  const merged=mine.map(b=>{
+    const existing=byId.get(b.id);
+    byId.delete(b.id);
+    const r={...b,cloud:true,employee:{code:authUser.id,name:application.name || authUser.email,email:authUser.email},
+      pickup:existing?.pickup || (b.pickupKm!=null?{mileage:b.pickupKm,remote:true}:null),
+      returned:existing?.returned || (b.returnKm!=null?{mileage:b.returnKm,remote:true}:null)};
+    const pending=existing?.unsynced;
+    if(pending && b.status!=="cancelled"){
+      const isPickup=pending.stage==="pickup";
+      const reading=isPickup?b.pickupKm:b.returnKm;
+      if(reading===pending.trip.mileage) r[isPickup?"pickup":"returned"]=pending.trip;
+      else if(reading==null) r.unsynced=pending;
+    }
+    return r;
+  });
+  for(const r of byId.values()) if(!r.cloud) merged.push({...r,legacy:true});
+  return merged.sort((a,b)=>b.createdAt-a.createdAt);
+}
+async function loadRecords(op="list",params={},background=false) {
+  const epoch=authEpoch, seq=++bookingSeq;
+  if (!authUser || application?.status!=="approved") {
+    records=[];
+    clearSchedule();
     renderRecords();
+    if(op!=="list") throw new Error("請先登入已核准的帳號。");
     return;
   }
-
-  const loaded = await requestResult(
-    db.transaction("records","readonly")
-      .objectStore("records").getAll()
-  );
-  if (epoch !== authEpoch || !authUser || application?.status !== "approved") return;
-  records = loaded;
-  records.sort((a,b) => b.createdAt - a.createdAt);
-  renderRecords();
+  try {
+    const {data,error}=await sb.rpc("ky_booking",{op,...params});
+    if(error || !data) throw new Error(error?.message || "未取得預約回應");
+    if(seq!==bookingSeq || epoch!==authEpoch || !authUser) return;
+    sharedSlots=data.slots;
+    displaySchedule();
+    const key=JSON.stringify(data.mine);
+    if(background && lastSchedule===key) return;
+    let local=[];
+    if(db) {
+      try {local=await requestResult(db.transaction("records","readonly").objectStore("records").getAll());}
+      catch { $("syncStatus").textContent+=" · 本機照片讀取失敗"; }
+    }
+    if(seq!==bookingSeq || epoch!==authEpoch || !authUser) return;
+    lastSchedule=key;
+    records=combineBookings(data.mine,local);
+    renderRecords();
+  } catch(error) {
+    if(epoch===authEpoch && seq===bookingSeq) $("syncStatus").textContent="同步未確認，請檢查網路並重新整理。";
+    throw error;
+  }
+}
+async function refreshSchedule(){
+  if(polling || busy || !authUser || application?.status!=="approved" || document.hidden ||
+    $("tripDialog").open || $("detailDialog").open) return;
+  polling=true;
+  try {await loadRecords("list",{},true);} catch {} finally {polling=false;}
+}
+setInterval(refreshSchedule,15000);
+$("refreshSlots").onclick=async()=>{
+  if(busy) return;
+  setBusy(true);
+  try {await loadRecords();} catch(error){notify(error.message);} finally {setBusy(false);}
+};
+function bookingNotice(message){
+  $("bookingResult").textContent=message;
+  notify(message);
+}
+async function reserveSlot(id,start,end,purpose) {
+  if(start<Date.now()-60000){
+    if(end<=Date.now()) throw new Error("還車時間已過，請重新選擇。");
+    if(!confirm("取車時間已過，改為現在開始預約？")) return false;
+    start=Date.now();
+  }
+  await loadRecords("reserve",{bid:id,starts_ms:start,ends_ms:end,reason:purpose});
+  return true;
 }
 
 const HALF_HOUR=30*60*1000;
@@ -1636,8 +1730,7 @@ let returnTimer=0;
 function pickupError(record,now=Date.now()){
   if(now<record.start-HALF_HOUR) return "尚未開放取車，最早可於 "+timeText(record.start-HALF_HOUR)+" 取車。";
   if(now>=record.end) return "已超過預定還車時間，無法取車。";
-  if(records.some(other=>other.id!==record.id && (other.status==="using" || other.unsynced?.stage==="pickup")))
-    return "本機顯示車輛仍在使用中或取車資料待同步。";
+  if(sharedSlots.some(s=>s.status==="using")) return "前一位使用者尚未還車。";
   return "";
 }
 function refreshReturnNotice(){
@@ -1710,7 +1803,7 @@ function renderRecords() {
 
   if (!own.length) {
     $("records").innerHTML =
-      '<p class="small">尚無本機租借紀錄。</p>';
+      '<p class="small">尚無租借紀錄。</p>';
     return;
   }
 
@@ -1722,7 +1815,10 @@ function renderRecords() {
         class="secondary">查看</button>
     `;
 
-    if (item.unsynced) {
+    if (item.legacy && item.status==="booked"){
+      if(item.end>Date.now()) buttons+='<button data-id="'+id+'" data-action="import">同步舊預約</button>';
+      buttons+='<button data-id="'+id+'" data-action="cancel" class="danger">取消舊預約</button>';
+    } else if (item.unsynced) {
       buttons += `<button data-id="${id}" data-action="sync">重試同步</button>`;
     } else if (item.status === "booked") {
       buttons += `
@@ -1738,11 +1834,11 @@ function renderRecords() {
       `;
     }
 
-    if(["booked","using"].includes(item.status) && item.end>Date.now() && item.unsynced?.stage!=="return") buttons+=calendarLink(item);
+    if(!item.legacy && ["booked","using"].includes(item.status) && item.end>Date.now() && item.unsynced?.stage!=="return") buttons+=calendarLink(item);
     return `
       <div class="card">
         <span class="badge">
-          ${escapeHtml(statusText(item.status))}
+          ${item.legacy?"舊版本機 · ":""}${escapeHtml(statusText(item.status))}
         </span>
         <p>${escapeHtml(item.employee.name)}</p>
         <p>${escapeHtml(timeText(item.start))}<br>
@@ -1771,14 +1867,12 @@ async function requireApproved() {
 
 $("bookingForm").onsubmit = async event => {
   event.preventDefault();
-  if (busy || !db || !authUser) return;
+  if (busy || !sb || !authUser) return;
 
   setBusy(true);
 
   try {
     await requireApproved();
-    await loadRecords();
-
     const start = new Date($("startTime").value).getTime();
     const end = new Date($("endTime").value).getTime();
     const purpose = $("purpose").value.trim();
@@ -1788,40 +1882,13 @@ $("bookingForm").onsubmit = async event => {
       throw new Error("還車時間須晚於取車時間。");
     }
 
-    if (start < Date.now() - 60000) {
-      throw new Error("請選擇現在或未來的時間。");
-    }
-
     if (!purpose) throw new Error("請填寫用途。");
-
-    if (records.some(item =>
-      item.status !== "cancelled" &&
-      start < item.end && end > item.start
-    )) {
-      throw new Error("此時段已有本機預約。");
-    }
-
-    await writeRecord({
-      id:crypto.randomUUID(),
-      employee:{
-        code:authUser.id,
-        name:application.name,
-        email:application.email
-      },
-      start,
-      end,
-      purpose,
-      status:"booked",
-      createdAt:Date.now(),
-      pickup:null,
-      returned:null
-    });
-
+    if(!await reserveSlot(crypto.randomUUID(),start,end,purpose)) return;
     $("bookingForm").reset();
-    await loadRecords();
-    notify("預約已存本機。可在租借紀錄按「加入還車行事曆」設定提醒。");
+    bookingNotice("預約已同步。可在租借紀錄加入還車行事曆。");
   } catch (error) {
-    notify(error.message);
+    bookingNotice("請確認預約結果："+error.message);
+    try {await loadRecords();} catch {}
   } finally {
     setBusy(false);
   }
@@ -2070,6 +2137,7 @@ $("tripDialog").addEventListener("cancel",event => {
 });
 
 async function openTrip(record,stage,restore=null) {
+  if(!db) throw new Error("無法儲存照片及簽名，請在可使用本機儲存的瀏覽器操作。");
   activeId = record.id;
   activeStage = stage;
   tripPhotos = [];
@@ -2096,7 +2164,7 @@ async function syncTrip(record){
   delete updated.unsynced;
   updated[stage==="pickup"?"pickup":"returned"]=trip;
   await writeRecord(updated);
-  await loadRecords();
+  try {await loadRecords();} catch {records=records.map(r=>r.id===updated.id?updated:r);renderRecords();}
 }
 
 $("tripForm").onsubmit = async event => {
@@ -2164,14 +2232,15 @@ $("tripForm").onsubmit = async event => {
     await writeRecord(draft);
     try { await syncTrip(draft); }
     catch (err) {
-      await loadRecords();
       if (err.message.includes("里程不得低於")) {
         await writeRecord(record);
         await loadRecords();
         await meter(); updateFloor();
         throw err;
       }
+      try {await loadRecords();} catch {records=records.map(r=>r.id===draft.id?draft:r);renderRecords();}
       $("tripDialog").close();
+      if(records.some(r=>r.id===draft.id && r.status==="cancelled")) throw new Error("此預約已取消，無法取車。");
       throw new Error("資料暫存本機，尚未完成取還車。請從紀錄按「重試同步」。"+err.message);
     }
 
@@ -2193,6 +2262,7 @@ function stageDetail(title,data) {
     return `<h3>${escapeHtml(title)}</h3><p>尚未完成</p>`;
   }
 
+  if(data.remote) return "<h3>"+escapeHtml(title)+"</h3><p>里程："+escapeHtml(data.mileage)+" 公里。照片與簽名請在原裝置查看。</p>";
   const images=(data.photos || []).map((src,i)=>{
     if(!validDataImage(src)) return "";
     const label=escapeHtml(data.labels?.[i] || "車況照片 "+(i+1));
@@ -2238,7 +2308,10 @@ $("records").onclick = async event => {
     }
 
     const action = button.dataset.action;
-
+    if(action==="import" && record.legacy && record.status==="booked"){
+      if(await reserveSlot(record.id,record.start,record.end,record.purpose)) bookingNotice("舊預約已同步。");
+      return;
+    }
     if(action==="sync" && record.unsynced){
       try { await syncTrip(record); }
       catch(error){
@@ -2265,10 +2338,15 @@ $("records").onclick = async event => {
       $("detailDialog").showModal();
     } else if (action === "cancel" &&
         record.status === "booked") {
-      if (!confirm("確定取消本機預約？")) return;
-      await writeRecord({...record,status:"cancelled"});
-      await loadRecords();
-      notify("本機預約已取消。");
+      if (!confirm("確定取消這筆預約？")) return;
+      if(record.legacy){
+        await writeRecord({...record,status:"cancelled"});
+        await loadRecords();
+        bookingNotice("已取消舊版本機預約。");
+      } else {
+        await loadRecords("cancel",{bid:record.id});
+        bookingNotice("已取消並釋放時段，其他人可立即預約。若已匯入行事曆，請手動刪除該事件。");
+      }
     } else if (action === "pickup" &&
         record.status === "booked") {
       const reason=pickupError(record);
@@ -2279,10 +2357,11 @@ $("records").onclick = async event => {
       if (!record.pickup) throw new Error("取車資料不完整。");
       await openTrip(record,"return");
     } else {
-      throw new Error("目前不能執行此操作。");
+      throw new Error("預約狀態已更新，請查看最新紀錄。");
     }
   } catch (error) {
-    notify(error.message);
+    alert(error.message);
+    try {await loadRecords();} catch {}
   } finally {
     setBusy(false);
   }
@@ -2332,7 +2411,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-TRIP-06 設定已載入；請登入確認後端權限。";
+      "KY-TRIP-07 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
