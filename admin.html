@@ -87,6 +87,11 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 </main>
 <dialog id="detail" aria-labelledby="title"><div class="row between"><h2 id="title"></h2><button id="close" class="light">關閉</button></div>
 <div id="info"></div><div id="photos"></div>
+<div id="personFields" hidden>
+<label for="personName">姓名</label><input id="personName" maxlength="60" autocomplete="off">
+<label for="personPhone">電話</label><input id="personPhone" type="tel" maxlength="24" autocomplete="off">
+<small>登入信箱和驗證狀態維持不變。</small></div>
+<div id="removeFields" hidden><p>永久刪除登入帳號及申請資料，無法復原。歷史租借紀錄、管理紀錄及 OneDrive 照片仍保留。</p><label for="removeEmail">請輸入上方完整信箱確認刪除</label><input id="removeEmail" type="email" autocomplete="off"></div>
 <div id="notes"><label for="note">備註或原因</label><textarea id="note" rows="2" maxlength="500"></textarea><small id="noteHelp"></small></div>
 <p id="dialogError" role="alert"></p><div id="commands" class="row"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -115,6 +120,8 @@ function tell(message,bad=false){
  $("notice").textContent=message;$("notice").hidden=!message;$("notice").className=bad?"error":"";
 }
 function closeDetail(){
+ $("personFields").hidden=$("removeFields").hidden=true;
+ for(const key of ["personName","personPhone","removeEmail"])$(key).value="";
  revision++;selected=null;photoCount=0;
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  for(const id of ["info","photos","commands","title","dialogError"]) $(id).replaceChildren();
@@ -233,6 +240,9 @@ function openItem(id){
    if(p.status==="rejected"&&!p.admin)actions=button("reopen","退回補件");
    if(p.status==="approved"&&!p.admin)actions=button("suspend","暫停用車","danger");
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
+   if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
+     actions+=button("modify","修改資料","light")+(!p.verified?button("resendPerson","重寄驗證信","light"):"")+button("remove","刪除使用者","danger");
+   }
    if(p.status!=="draft")actions=button("photos","查看駕照","light")+actions;
  }else{
    const b=trip(id);selected=b;title=name(b.person)+" · "+state[b.status];
@@ -248,6 +258,31 @@ function openItem(id){
  if(load)photos();
 }
 async function perform(op){
+ if(["modify","remove","backPerson","editPerson","deletePerson","resendPerson"].includes(op)){
+   const p=selected,rev=revision;
+   if(!p||tab!=="people"||p.admin)return;
+   $("dialogError").textContent="";
+   if(op==="backPerson")return openItem(p.id);
+   if(op==="modify"||op==="remove"){
+     const edit=op==="modify";
+     $("notes").hidden=true;$("personFields").hidden=!edit;$("removeFields").hidden=edit;
+     $("personName").value=p.name||"";$("personPhone").value=p.phone||"";
+     $("commands").innerHTML=button("backPerson","返回","light")+(edit?button("editPerson","儲存修改","good"):button("deletePerson","永久刪除","danger"));
+     $(edit?"personName":"removeEmail").focus();return;
+   }
+   const data={id:p.id,email:p.email,status:p.status};
+   if(op==="editPerson")Object.assign(data,{name:$("personName").value.trim(),phone:$("personPhone").value.trim(),oldName:p.name,oldPhone:p.phone});
+   if(op==="deletePerson"){
+     if($("removeEmail").value.trim().toLowerCase()!==p.email.toLowerCase())throw new Error("信箱不符，未刪除。");
+     if(!confirm("確定永久刪除 "+p.email+" 的帳號及申請資料？"))return;
+   }
+   if(op==="resendPerson"&&!confirm("重寄驗證連結和驗證碼給 "+p.email+"？"))return;
+   const result=await service(op,data);
+   if(rev!==revision)return;
+   if(!result.ok)throw new Error("未確認結果，請重新整理。");
+   closeDetail();tell(({editPerson:"已修改姓名及電話。",deletePerson:"已刪除使用者。",resendPerson:"已提出重寄要求，請使用最新一封信。"})[op]);
+   await refresh();return;
+ }
  if(op==="photos")return photos();
  const reason=$("note").value.trim();
  if(["cancel","suspend","rejected","reopen"].includes(op)&&!reason)throw new Error("請先填寫原因。");
