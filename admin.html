@@ -58,11 +58,11 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <div class="row"><button id="checkOffice" class="light">重新查詢</button><button id="moveOld" hidden>驗證並搬移舊駕照</button></div>
 <h3 style="margin-top:18px">1　連結公司帳號</h3>
 <ol style="padding-left:20px">
-<li>確認 Ray 的 OneDrive「租車照片」只允許授權人員存取，且 Ray 可編輯指定的 Excel 活頁簿。系統會新增 KY_RGA1223_log 工作表，不覆蓋原表。</li>
+<li>確認 Ray 的 OneDrive「租車照片」只允許授權人員存取。</li>
 <li>請 IT 到 <a target="_blank" rel="noopener" href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">Microsoft Entra 應用程式註冊</a>，新增 KY 公務車，限公司單一租用戶。「驗證」→「允許公用用戶端流程」設為是。</li>
 <li>在 API 權限新增 Microsoft Graph 委派權限 User.Read、Files.ReadWrite、Mail.Send、offline_access，公司要求時由 IT 同意。這些權限可存取登入者的檔案並代表他寄信，僅使用公司核准的帳號。</li>
 <li>將「概觀」的兩個識別碼填入下方。無須用戶端密碼。按「產生連結碼」後，在 Microsoft 網站輸入本頁剛產生的碼，核對公司及應用程式名稱並登入 Ray 公司帳號。回本頁按「完成連結」。</li>
-<li>連結後會自動處理排隊中的 Excel 紀錄及通知信。按「驗證並搬移舊駕照」，每批最多六張，直到舊檔為 0。取還車照片請由使用者在原裝置的租借頁按「同步本機待傳照片」。</li>
+<li>連結後會自動處理待寄通知信。按「驗證並搬移舊駕照」，每批最多六張，直到舊檔為 0。取還車照片請由使用者在原裝置的租借頁按「同步本機待傳照片」。</li>
 </ol>
 <label for="tenant">目錄（租用戶）識別碼</label><input id="tenant" autocomplete="off">
 <label for="clientID">應用程式（用戶端）識別碼</label><input id="clientID" autocomplete="off">
@@ -314,7 +314,7 @@ const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
 async function officeStatus(){
  const info=await service("status");
  if(!me)return;
- $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · Excel 待寫入 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue||"");
+ $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
  $("moveOld").hidden=!info.connected||!info.legacy;
 }
 $("integrations").ontoggle=()=>{if($("integrations").open)run(officeStatus)};
@@ -325,7 +325,7 @@ $("beginLink").onclick=()=>run(async()=>{
  $("linkCode").textContent="Microsoft 連結碼 "+r.code+"（請勿轉傳）";$("msLogin").hidden=false;
 });
 $("endLink").onclick=()=>run(async()=>{
- await service("complete");$("linkCode").textContent="";$("msLogin").hidden=true;await officeStatus();tell("已連結，請確認 Excel 與寄信佇列狀態。");
+ await service("complete");$("linkCode").textContent="";$("msLogin").hidden=true;await officeStatus();tell("已連結，請確認寄信佇列狀態。");
 });
 $("moveOld").onclick=()=>run(async()=>{
  if(!confirm("已確認 OneDrive 資料夾權限？每張照片會先上傳並比對內容，確認一致後才刪除 Supabase 原檔。"))return;
