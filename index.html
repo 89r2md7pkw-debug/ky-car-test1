@@ -92,7 +92,7 @@ canvas{
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-AUTH-03｜登入與權限路由
+    版本 KY-AUTH-04｜登入與權限路由
   </p>
 </header>
 
@@ -138,6 +138,7 @@ canvas{
         </button>
       </div>
     </form>
+    <p class="small">首次使用請先選「申請帳號」。重寄只適用於已註冊、尚未驗證的帳號。</p>
     <button type="button" id="resendLogin" class="secondary">重寄驗證信至上方信箱</button>
     <p id="connectionStatus" class="small">正在載入……</p>
     <p class="small">
@@ -525,6 +526,7 @@ function setBusy(value) {
   }
 
   if (!db) $("bookingButton").disabled = true;
+  updateMailButtons();
 }
 
 function showPage(id) {
@@ -723,8 +725,37 @@ $("backLogin").onclick = () => {
   }
 };
 
+let mailUntil = 0;
+try { mailUntil = Number(sessionStorage.getItem("kyMailUntil")) || 0; } catch {}
+function mailSeconds() {
+  return Math.max(0, Math.ceil((mailUntil - Date.now()) / 1000));
+}
+function updateMailButtons() {
+  const remaining = mailSeconds();
+  for (const id of ["resendLogin","resendVerify"]) {
+    $(id).disabled = busy || !sb || remaining > 0;
+    $(id).textContent = remaining ? "重寄驗證信（" + remaining + " 秒後可再試）"
+      : id === "resendLogin" ? "重寄驗證信至上方信箱" : "重寄驗證信";
+  }
+}
+function startMailWait() {
+  mailUntil = Date.now() + 60000;
+  try { sessionStorage.setItem("kyMailUntil",String(mailUntil)); } catch {}
+  updateMailButtons();
+}
+setInterval(updateMailButtons,1000);
+function mailNotice(message) {
+  notify(message);
+  $("message").scrollIntoView?.({block:"nearest"});
+}
+
 function mailMessage(error) {
-  if (error.status === 429) return "驗證信請求過於頻繁，請稍後再試。";
+  if (error.status === 429 || error.code === "over_email_send_rate_limit") {
+    startMailWait();
+    return "Supabase 已限制寄信頻率。請先查看收件匣與垃圾郵件，勿連續重試。按鈕恢復後，服務仍可能限流。";
+  }
+  if (error.code === "email_address_invalid") return "信箱未通過驗證，請確認公司信箱拼字及格式。";
+  if (error.code === "email_not_confirmed") return "請先點擊信箱中的驗證連結。已註冊但未收到信時，可按重寄驗證信。";
   if (error.code === "email_address_not_authorized")
     return "寄信服務尚未允許此收件人，請管理員檢查 SMTP 設定。";
   return error.message || "請求失敗，請稍後重試。";
@@ -732,6 +763,7 @@ function mailMessage(error) {
 
 async function resendVerification(email) {
   if (busy || !sb) return;
+  if (mailSeconds()) return mailNotice("請稍候 " + mailSeconds() + " 秒再試。");
   email = email.trim().toLowerCase();
   if (!companyEmail(email)) return notify("請先輸入公司信箱。");
   setBusy(true);
@@ -740,9 +772,10 @@ async function resendVerification(email) {
       type:"signup",email,options:{emailRedirectTo:SITE_URL}
     });
     if (error) throw error;
-    notify("已提出重寄請求。若帳號尚未驗證，請查看收件匣及垃圾郵件。");
+    startMailWait();
+    mailNotice("已提出重寄請求。只有已註冊且未驗證的帳號才會收到信。首次使用請按「申請帳號」。");
   } catch (error) {
-    notify(mailMessage(error));
+    mailNotice(mailMessage(error));
   } finally { setBusy(false); }
 }
 $("resendVerify").onclick = () => resendVerification(pendingEmail);
@@ -955,6 +988,7 @@ $("registerForm").onsubmit = async event => {
       }
 
 
+      if (mailSeconds()) return mailNotice("已提出寄信請求。請稍候 " + mailSeconds() + " 秒再試。");
       const {data,error} = await sb.auth.signUp({
         email,
         password,
@@ -974,6 +1008,7 @@ $("registerForm").onsubmit = async event => {
         );
       }
 
+      startMailWait();
       pendingEmail = email;
 
 
@@ -1041,7 +1076,7 @@ $("registerForm").onsubmit = async event => {
 
     notify("駕照正反面已上傳，申請已送出等待審核。");
   } catch (error) {
-    notify(mailMessage(error));
+    mailNotice(mailMessage(error));
   } finally {
     $("applicantPassword").value = "";
     $("confirmPassword").value = "";
@@ -1083,7 +1118,7 @@ $("loginForm").onsubmit = async event => {
   } catch (error) {
     try { await sb.auth.signOut(); } catch {}
     clearProtectedState();
-    notify(error.message || "登入失敗。");
+    mailNotice(error.code === "email_not_confirmed" ? mailMessage(error) : error.message || "登入失敗。");
   } finally {
     $("loginPassword").value = "";
     resetToggle("toggleLogin",["loginPassword"]);
@@ -1979,7 +2014,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-AUTH-03 設定已載入；請登入確認後端權限。";
+      "KY-AUTH-04 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
