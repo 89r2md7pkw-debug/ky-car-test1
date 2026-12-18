@@ -143,6 +143,12 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 #slots p{padding:8px 0;margin:0;border-top:1px solid #d5e1ea}
 .schedule .row{align-items:center}
 #bookingResult{font-weight:600;line-height:1.6}
+#consoleDialog{margin:0;padding:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;overflow:hidden;border-radius:0}
+#consoleDialog[open]{display:flex;flex-direction:column}
+#consoleDialog iframe{width:100%;flex:1;min-height:0;border:0}
+#consoleDialog form{display:flex;justify-content:end;background:#102f46;padding:4px 12px}
+#consoleButton{background:#066a61}
+body:has(#consoleDialog[open]){overflow:hidden}
 </style>
 </head>
 <body>
@@ -151,13 +157,13 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-TRIP-07｜共用預約與即時取消
+    版本 KY-FINAL-08｜最終測試版
   </p>
 </header>
 
 <main>
   <div class="notice">
-    <strong>測試版</strong><br>
+    <strong>最終測試版 · RGA-1223</strong><br>
     帳號、申請資料及駕照存於 Supabase。
     駕照為私有圖片，預覽連結有效 5 分鐘。<br>
     預約、里程與保養提醒跨裝置共用。車況照片及簽名只存此瀏覽器；
@@ -267,7 +273,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
       </p>
       </div>
       <div class="notice">
-        <strong>資料處理說明：測試草稿</strong><br>
+        <strong>資料處理說明（最終測試版）</strong><br>
         姓名、信箱及電話用於帳號申請；
         駕照用於資格審核，存於 Supabase 私有空間，
         授權管理員可查看。尚未接通 OneDrive。<br>
@@ -321,6 +327,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
         <button type="button" data-route="account">我的申請</button>
         <button type="button" data-route="rental" id="rentalNav" class="hidden">公務車租借</button>
         <button type="button" data-route="admin" id="adminNav" class="hidden">管理員審核</button>
+        <button type="button" id="consoleButton" class="hidden">管理後台</button>
       </nav>
     </section>
 
@@ -411,6 +418,10 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   </div>
 </main>
 
+<dialog id="consoleDialog" aria-label="管理後台">
+  <form method="dialog"><button type="button" class="secondary" id="exitConsole">返回用車系統</button></form>
+  <iframe title="KY 管理後台" id="consoleFrame"></iframe>
+</dialog>
 <dialog id="tripDialog">
   <h2 id="tripTitle"></h2>
   <form id="tripForm">
@@ -529,6 +540,8 @@ function applyRoute() {
   $("adminSection").classList.toggle("hidden",!isAdmin || !(route === "dashboard" || route === "admin"));
   $("rentalSection").classList.toggle("hidden",application.status !== "approved" || !(route === "dashboard" || route === "rental"));
   $("adminNav").classList.toggle("hidden",!isAdmin);
+  $("consoleButton").classList.toggle("hidden",!isAdmin);
+  if(!isAdmin && $("consoleDialog").open)closeConsole();
   $("rentalNav").classList.toggle("hidden",application.status !== "approved");
   document.querySelectorAll("[data-route]").forEach(button => {
     button.classList.toggle("secondary",button.dataset.route !== route);
@@ -1479,6 +1492,7 @@ function clearRentalView() {
 }
 function clearProtectedState() {
   authEpoch++;
+  closeConsole();
   vehicleKm=reminder=null;
   $("serviceText").textContent="查詢中…";
   $("ackService").hidden=true;
@@ -1516,6 +1530,40 @@ async function requireAdmin() {
     throw new Error("沒有管理員權限。");
   }
 }
+function closeConsole(){
+  const box=$("consoleDialog");
+  if(box.open)box.close();
+  $("consoleFrame").removeAttribute("src");
+}
+window.kyConsoleBridge=child=>{
+  const box=$("consoleDialog"), frame=$("consoleFrame"), epoch=authEpoch;
+  const valid=()=>box.open && child===frame.contentWindow && epoch===authEpoch && authUser && isAdmin &&
+    child.location.origin===location.origin && child.location.pathname===new URL("./admin.html",location.href).pathname;
+  if(!valid())return null;
+  const check=()=>{if(!valid())throw new Error("工作階段已結束");};
+  return Object.freeze({
+    email:authUser.email,
+    exit:()=>{if(valid())closeConsole();},
+    touch:()=>{if(valid())lastActivity=Date.now();},
+    action:input=>{check();return sb.rpc("ky_admin_console",input);},
+    photo:path=>{check();return sb.storage.from(BUCKET).download(path);}
+  });
+};
+$("consoleButton").onclick=async()=>{
+  if(busy || !isAdmin)return;
+  setBusy(true);
+  try{
+    await requireAdmin();
+    $("consoleDialog").showModal();
+    $("consoleFrame").src="./admin.html?v=08";
+  }catch(error){notify(error.message);}finally{setBusy(false);}
+};
+$("exitConsole").onclick=closeConsole;
+$("consoleDialog").addEventListener("close",()=>{
+  $("consoleFrame").removeAttribute("src");
+  if(authUser && isAdmin && !busy)navigateRoute(requestedRoute);
+});
+
 async function navigateRoute(route) {
   if (!PROTECTED_ROUTES.has(route)) return;
   requestedRoute = route;
@@ -1545,7 +1593,7 @@ window.addEventListener("pageshow",event => {
   if (event.persisted && authUser && !busy) navigateRoute(requestedRoute);
 });
 document.addEventListener("visibilitychange",() => {
-  if (!document.hidden && authUser && !busy && !$("dashboard").classList.contains("hidden") && !$("tripDialog").open && !$("detailDialog").open) navigateRoute(requestedRoute);
+  if (!document.hidden && authUser && !busy && !$("consoleDialog").open && !$("dashboard").classList.contains("hidden") && !$("tripDialog").open && !$("detailDialog").open) navigateRoute(requestedRoute);
 });
 
 async function logout(message = "已登出。") {
@@ -2411,7 +2459,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-TRIP-07 設定已載入；請登入確認後端權限。";
+      "KY-FINAL-08 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
