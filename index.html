@@ -174,7 +174,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-FINAL-09｜最終測試版
+    版本 KY-FINAL-10｜最終測試版
   </p>
 </header>
 
@@ -217,6 +217,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
       </div>
     </form>
     <p class="small">首次使用請先選「申請帳號」。重寄只適用於已註冊、尚未驗證的帳號。</p>
+    <button type="button" id="openCode">輸入信箱驗證碼</button>
     <button type="button" id="resendLogin" class="secondary">重寄驗證信至上方信箱</button>
     <p id="connectionStatus" class="small">正在載入……</p>
     <p class="small">
@@ -312,9 +313,14 @@ body:has(#consoleDialog[open]){overflow:hidden}
     <h2>請驗證公司信箱</h2>
     <p id="verifyEmail"></p>
     <p class="small">
-      請開啟驗證信並點擊連結，再回到網站登入。
+      請輸入最新一封信中的驗證碼，或直接點擊信中連結。兩種方式擇一即可。
       登入後請選擇駕照正反面並送審。
     </p>
+    <form id="codeForm">
+      <label for="signupCode">一次性驗證碼</label>
+      <input id="signupCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" required>
+      <button type="submit">確認驗證碼</button>
+    </form>
     <button type="button" id="resendVerify">重寄驗證信</button>
     <button id="verifyLogin" type="button">
       已驗證，前往登入
@@ -888,12 +894,44 @@ function mailMessage(error) {
     return "Supabase 已限制寄信頻率。請先查看收件匣與垃圾郵件，勿連續重試。按鈕恢復後，服務仍可能限流。";
   }
   if (error.code === "email_address_invalid") return "信箱未通過驗證，請確認公司信箱拼字及格式。";
-  if (error.code === "email_not_confirmed") return "請先點擊信箱中的驗證連結。已註冊但未收到信時，可按重寄驗證信。";
+  if (error.code === "email_not_confirmed") return "請輸入信中驗證碼或點擊驗證連結。已註冊但未收到信時，可按重寄驗證信。";
   if (error.code === "email_address_not_authorized")
     return "寄信服務尚未允許此收件人，請管理員檢查 SMTP 設定。";
   return error.message || "請求失敗，請稍後重試。";
 }
 
+function enterCode(address) {
+  const email=address.trim().toLowerCase();
+  if (!companyEmail(email)) return notify("請先在登入頁輸入公司信箱。");
+  pendingEmail=email;
+  $("verifyEmail").textContent="申請信箱："+email;
+  $("signupCode").value="";
+  showPage("verifySection");
+  notify("請使用最新一封驗證信。");
+  $("signupCode").focus();
+}
+$("openCode").onclick=()=>enterCode($("loginEmail").value);
+$("codeForm").onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||!sb||!companyEmail(pendingEmail))return;
+  const token=$("signupCode").value.trim();
+  if(!/^\d{4,12}$/.test(token))return notify("請輸入信件中的完整數字驗證碼。");
+  setBusy(true);
+  let verified=false;
+  try{
+    const {data,error}=await sb.auth.verifyOtp({email:pendingEmail,token,type:"email"});
+    if(error||!data.session){
+      notify(error?.status===429?"嘗試次數過多，請稍後再試。":error?.code==="otp_expired"||error?.status===403?"驗證碼錯誤、過期或已使用。若已點過驗證連結，請直接登入。":"驗證未完成，請確認網路及最新驗證碼後重試。");
+      return;
+    }
+    verified=true;
+    $("signupCode").value="";
+    await refreshAccount();
+    notify("公司信箱已驗證。請至「我的申請」確認駕照送審狀態。");
+  }catch{
+    notify(verified?"信箱已驗證，請重新整理以讀取帳號。":"無法連線驗證，請稍後再試。");
+  }finally{setBusy(false);}
+};
 async function resendVerification(email) {
   if (busy || !sb) return;
   if (mailSeconds()) return mailNotice("請稍候 " + mailSeconds() + " 秒再試。");
@@ -906,6 +944,7 @@ async function resendVerification(email) {
     });
     if (error) throw error;
     startMailWait();
+    enterCode(email);
     mailNotice("已提出重寄請求。只有已註冊且未驗證的帳號才會收到信。首次使用請按「申請帳號」。");
   } catch (error) {
     mailNotice(mailMessage(error));
@@ -915,6 +954,7 @@ $("resendVerify").onclick = () => resendVerification(pendingEmail);
 $("resendLogin").onclick = () => resendVerification($("loginEmail").value);
 
 $("verifyLogin").onclick = () => {
+  $("signupCode").value="";
   $("loginEmail").value = pendingEmail;
   $("loginPassword").value = "";
   showPage("loginSection");
@@ -1143,11 +1183,7 @@ $("registerForm").onsubmit = async event => {
       }
 
       startMailWait();
-      pendingEmail = email;
-
-
-      $("verifyEmail").textContent = "申請信箱：" + email;
-      showPage("verifySection");
+      enterCode(email);
 
       notify(
         "註冊請求已送出，請查看驗證信。\n" +
@@ -2612,7 +2648,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-FINAL-09 設定已載入；請登入確認後端權限。";
+      "KY-FINAL-10 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
