@@ -174,7 +174,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-FINAL-10｜最終測試版
+    版本 KY-FINAL-11｜最終測試版
   </p>
 </header>
 
@@ -218,7 +218,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
     </form>
     <p class="small">首次使用請先選「申請帳號」。重寄只適用於已註冊、尚未驗證的帳號。</p>
     <button type="button" id="openCode">輸入信箱驗證碼</button>
-    <button type="button" id="resendLogin" class="secondary">重寄驗證信至上方信箱</button>
+    <button type="button" id="resendLogin" class="secondary">未驗證信箱才可重寄驗證信</button>
     <p id="connectionStatus" class="small">正在載入……</p>
     <p class="small">
       管理員使用自己的帳號登入，系統依後端權限顯示審核畫面。
@@ -310,8 +310,10 @@ body:has(#consoleDialog[open]){overflow:hidden}
   </section>
 
   <section id="verifySection" class="hidden">
-    <h2>請驗證公司信箱</h2>
+    <h2>確認公司信箱</h2>
     <p id="verifyEmail"></p>
+    <p>已驗證過這個信箱？重複註冊或重寄都不會收到新驗證碼。請使用原密碼登入，並在「我的申請」查看審核進度。</p>
+    <button id="existingLogin" class="secondary" type="button">用原帳號登入</button>
     <p class="small">
       請輸入最新一封信中的驗證碼，或直接點擊信中連結。兩種方式擇一即可。
       登入後請選擇駕照正反面並送審。
@@ -953,7 +955,7 @@ async function resendVerification(email) {
 $("resendVerify").onclick = () => resendVerification(pendingEmail);
 $("resendLogin").onclick = () => resendVerification($("loginEmail").value);
 
-$("verifyLogin").onclick = () => {
+$("existingLogin").onclick = $("verifyLogin").onclick = () => {
   $("signupCode").value="";
   $("loginEmail").value = pendingEmail;
   $("loginPassword").value = "";
@@ -1186,9 +1188,9 @@ $("registerForm").onsubmit = async event => {
       enterCode(email);
 
       notify(
-        "註冊請求已送出，請查看驗證信。\n" +
-        "若此信箱已註冊，請直接登入。\n" +
-        "駕照尚未上傳，請驗證後登入完成送審。"
+        "只有尚未驗證的公司信箱會收到驗證信。\n" +
+        "已驗證過的帳號請直接登入，不必等待新驗證碼。\n" +
+        "首次申請請在驗證後登入，上傳駕照送審。"
       );
 
       return;
@@ -2648,7 +2650,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-FINAL-10 設定已載入；請登入確認後端權限。";
+      "KY-FINAL-11 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
