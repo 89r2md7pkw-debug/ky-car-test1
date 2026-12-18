@@ -149,7 +149,24 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 #consoleDialog form{display:flex;justify-content:end;background:#102f46;padding:4px 12px}
 #consoleButton{background:#066a61}
 body:has(#consoleDialog[open]){overflow:hidden}
+.kyGuide{border-top:4px solid #e8ac37}
+.kyGuide ol{padding-left:22px;line-height:1.7}.kyGuide li{margin-bottom:8px}.kyGuide a{color:#085586;font-weight:700;padding:10px;background:#e9f1f7;border-radius:9px}
+.monthbar{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:14px 0}
+.monthbar button{padding:8px 12px}
+.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calgrid small{color:#45627c;padding-bottom:6px}
+.calgrid button{background:#edf3f8;color:#213d56;padding:4px;min-height:42px;font-weight:600}
+.calgrid .taken{background:#ffe1ad;color:#7a3c00}
+.calgrid .inUse{background:#bfeede;color:#064832}
+.calgrid button[aria-current=date]{text-decoration:underline;text-underline-offset:4px}
+.calgrid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #10548c}
+#dayInfo{line-height:1.6;background:#f3f7fa;padding:12px;border-radius:10px}
+#dayInfo p{margin:4px 0}
+#returnNotice.onTime{background:#e3f4f0;color:#065749;border-color:#b3dcd2}
+#clockLeft{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;padding-right:14px}
+#returnNotice button{min-height:36px;padding:6px 12px}
 </style>
+<link rel="manifest" href="ky.webmanifest">
 </head>
 <body>
 
@@ -157,18 +174,14 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-FINAL-08｜最終測試版
+    版本 KY-FINAL-09｜最終測試版
   </p>
 </header>
 
 <main>
   <div class="notice">
     <strong>最終測試版 · RGA-1223</strong><br>
-    帳號、申請資料及駕照存於 Supabase。
-    駕照為私有圖片，預覽連結有效 5 分鐘。<br>
-    預約、里程與保養提醒跨裝置共用。車況照片及簽名只存此瀏覽器；
-    尚未串接 OneDrive、Excel 或 Outlook。
-    請先使用測試資料。
+    帳號與預約由 Supabase 管理。照片同步到公司 OneDrive 前，請勿清除原裝置資料。簽名保留於原裝置。
   </div>
 
   <div id="message" class="hidden"
@@ -275,8 +288,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
       <div class="notice">
         <strong>資料處理說明（最終測試版）</strong><br>
         姓名、信箱及電話用於帳號申請；
-        駕照用於資格審核，存於 Supabase 私有空間，
-        授權管理員可查看。尚未接通 OneDrive。<br>
+        駕照用於資格審核，需先連結公司 OneDrive，限本人與授權管理員查看。<br>
         正式啟用前須確認保存期限、資料地區、權限、
         刪除程序及個資聯絡窗口。密碼不會寫入 Word 或 OneDrive。
       </div>
@@ -312,7 +324,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <div id="dashboard" class="hidden">
     <aside id="returnNotice" class="notice" hidden>
       <p id="returnText" role="alert"></p>
-      <button type="button" id="goReturn">開始還車</button>
+      <span id="clockLeft"></span><button type="button" id="goReturn">開始還車</button>
     </aside>
     <section>
       <strong id="userLabel"></strong>
@@ -377,6 +389,24 @@ body:has(#consoleDialog[open]){overflow:hidden}
     </section>
 
     <div id="rentalSection" class="hidden">
+<section class="kyGuide">
+ <h2>用車注意事項</h2>
+ <ol>
+ <li>請遵守交通規則。</li>
+ <li>油量低於 1/4 請先加油，<strong>限用 95 無鉛汽油</strong>。</li>
+ <li>發生車禍先確保安全，立即報警並通知 Ray 或租車公司業務。有人受傷請撥 119。</li>
+ <li>自己擦撞也要報警並通知 Ray 或租車公司業務。在安全情況下，移車前先拍照存證，並依警方指示處理。</li>
+ </ol><div class="row"><a href="manual.html" target="_blank" rel="noopener">查看事故拍照手冊 ↗</a><a href="tel:110">報警 110</a><span>Ray #187</span></div>
+</section>
+<section>
+ <h2>用車日曆</h2>
+ <div class="monthbar"><button id="prevMonth" aria-label="上個月" class="secondary">‹</button><strong id="monthName"></strong><button id="calToday" class="secondary">今天</button><button id="nextMonth" aria-label="下個月" class="secondary">›</button></div>
+ <div class="calgrid" id="monthGrid"></div>
+ <p class="small">橙色 · 已預約　綠色 · 使用中　點選日期查看台灣時間</p>
+ <div id="dayInfo" aria-live="polite"></div>
+ <div class="row"><button id="pushOn" class="secondary">啟用手機還車提醒</button><button id="pushOff" class="secondary" hidden>停用提醒</button></div>
+ <p class="small" id="pushInfo" role="status">取車後自動倒數，還車前 1 小時提醒。iPhone 請先將此頁加入主畫面，再從主畫面開啟並允許通知。</p>
+</section>
       <section>
         <h2>RGA-1223 · 共用預約</h2>
         <div class="schedule">
@@ -386,9 +416,9 @@ body:has(#consoleDialog[open]){overflow:hidden}
           <span class="small" id="syncStatus" role="status">讀取中…</span></div>
         </div>
         <p class="small">取消或完成還車後即釋放時段。畫面每 15 秒更新，送出時會再次核對。</p>
-        <p class="small">可提前 30 分鐘取車。使用中會於還車前 30 分鐘顯示站內提醒。</p>
+        <p class="small">可提前 30 分鐘取車。使用中會於還車前 1 小時提醒。</p>
         <form id="bookingForm">
-          <label for="startTime">取車時間</label>
+          <label for="startTime">取車時間（台灣時間）</label>
           <input id="startTime" type="datetime-local" required>
 
           <label for="endTime">還車時間</label>
@@ -408,8 +438,10 @@ body:has(#consoleDialog[open]){overflow:hidden}
 
       <section>
         <h2>我的租借紀錄</h2>
+        <button id="retryPhotos" class="secondary">同步本機待傳照片</button>
+        <p class="small" id="copyState" role="status"></p>
         <p class="small">
-          關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認提醒設為 30 分鐘前。取消或提前還車後，請自行刪除行事曆事件。<br>
+          關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認提醒設為 1 小時前。取消或提前還車後，請自行刪除行事曆事件。<br>
           舊版本機預約不會占用共用時段。仍要使用時，請按「同步舊預約」。
         </p>
         <div id="records"></div>
@@ -422,6 +454,13 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <form method="dialog"><button type="button" class="secondary" id="exitConsole">返回用車系統</button></form>
   <iframe title="KY 管理後台" id="consoleFrame"></iframe>
 </dialog>
+<dialog id="extendDialog"><form id="extendForm">
+<h2>延長用車</h2><p id="extendCurrent"></p>
+<label for="extendTo">新的預定還車時間（台灣時間）</label>
+<input id="extendTo" type="datetime-local" required>
+<p id="extendError" class="bad" role="alert"></p>
+<div class="row"><button>確認延長</button><button type="button" class="secondary" id="extendCancel">取消</button></div>
+</form></dialog>
 <dialog id="tripDialog">
   <h2 id="tripTitle"></h2>
   <form id="tripForm">
@@ -595,7 +634,7 @@ function statusText(status) {
 
 function timeText(value) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("zh-TW", {
+  return new Date(value).toLocaleString("zh-TW", {timeZone:"Asia/Taipei",
     hour12:false
   });
 }
@@ -1141,19 +1180,7 @@ $("registerForm").onsubmit = async event => {
       ["front",frontBlob],
       ["back",backBlob]
     ]) {
-      const {error:uploadError} = await sb.storage
-        .from(BUCKET)
-        .upload(data.user.id + "/" + side + ".jpg",blob,{
-          contentType:"image/jpeg",
-          upsert:true
-        });
-
-      if (uploadError) {
-        throw new Error(
-          (side === "front" ? "正面" : "反面") +
-          "上傳失敗：" + uploadError.message
-        );
-      }
+      await office("upload",{path:data.user.id+"/"+side+".jpg"},blob);
     }
 
     const {error:submitError} = await sb.rpc(
@@ -1235,16 +1262,10 @@ async function showLicenseImages(uid,container) {
   const results = await Promise.all(
     ["front","back"].map(async side => {
       const path = uid + "/" + side + ".jpg";
-      const bucket = sb.storage.from(BUCKET);
       try {
-        const {data,error} = await bucket.download(path);
-        if (!error && data?.size && data.type.split(";")[0] === "image/jpeg")
-          return {side,blob:data};
-      } catch { /* 改用短效簽名連結 */ }
-      try {
-        const {data,error} = await bucket.createSignedUrl(path,300);
-        return {side,data,error};
-      } catch (error) { return {side,error}; }
+        const {data,error}=await office("photo",{path});
+        return {side,blob:data,error};
+      }catch(error){return {side,error};}
     })
   );
 
@@ -1474,6 +1495,9 @@ $("adminList").onclick = async event => {
 
 /* ---------- 路由、登出與閒置 ---------- */
 function clearRentalView() {
+  if($("extendDialog").open)$("extendDialog").close();
+  $("dayInfo").textContent="";
+  $("monthGrid").replaceChildren();$("copyState").textContent="";
   clearSchedule();
   $("bookingResult").textContent="";
   records = [];
@@ -1546,7 +1570,8 @@ window.kyConsoleBridge=child=>{
     exit:()=>{if(valid())closeConsole();},
     touch:()=>{if(valid())lastActivity=Date.now();},
     action:input=>{check();return sb.rpc("ky_admin_console",input);},
-    photo:path=>{check();return sb.storage.from(BUCKET).download(path);}
+    office:(op,data)=>{check();return office(op,data);},
+    photo:path=>{check();return office("photo",{path});}
   });
 };
 $("consoleButton").onclick=async()=>{
@@ -1555,7 +1580,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=08";
+    $("consoleFrame").src="./admin.html?v=09";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
@@ -1684,7 +1709,67 @@ function clearSchedule(){
   $("slots").replaceChildren();
   $("syncStatus").textContent="尚未同步";
 }
+const TAIPEI=28800000, DAY=86400000;
+const twIso=ms=>new Date(ms+TAIPEI).toISOString().slice(0,16);
+const twMs=str=>Date.parse(str+":00+08:00");
+const dayStart=ms=>Math.floor((ms+TAIPEI)/DAY)*DAY-TAIPEI;
+let selectedDay=dayStart(Date.now()),extension=null;
+function renderMonth(){
+ const d=new Date(selectedDay+TAIPEI),y=d.getUTCFullYear(),m=d.getUTCMonth();
+ const first=Date.UTC(y,m,1)-TAIPEI,days=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+ $("monthName").textContent=y+" 年 "+(m+1)+" 月";
+ const grid=$("monthGrid");grid.replaceChildren();
+ for(const x of "日一二三四五六"){const el=document.createElement("small");el.textContent=x;grid.append(el);}
+ for(let i=0;i<new Date(first+TAIPEI).getUTCDay();i++)grid.append(document.createElement("span"));
+ const rows=ms=>sharedSlots.filter(s=>s.start<ms+DAY&&s.end>ms);
+ for(let i=0;i<days;i++){
+   const ms=first+i*DAY,list=rows(ms),b=document.createElement("button");
+   b.type="button";b.textContent=i+1;
+   b.className=list.some(s=>s.status==="using")?"inUse":list.length?"taken":"";
+   b.setAttribute("aria-pressed",String(ms===selectedDay));
+   b.setAttribute("aria-label",twIso(ms).slice(0,10)+"，"+list.length+" 筆");
+   if(ms===dayStart(Date.now()))b.setAttribute("aria-current","date");
+   b.onclick=()=>{selectedDay=ms;renderMonth();};
+   grid.append(b);
+ }
+ const list=rows(selectedDay),info=$("dayInfo");
+ info.textContent=twIso(selectedDay).slice(0,10)+(list.length?" · "+list.length+" 筆":" · 無預約");
+ for(const s of list){
+   const p=document.createElement("p");
+   p.textContent=(s.own?"我的":"其他人")+(s.status==="using"?"使用中":"預約")+"　"+(s.start<selectedDay?"前日續用 00:00":twIso(s.start).slice(-5))+" – "+(s.end>=selectedDay+DAY?"24:00":twIso(s.end).slice(-5));
+   info.append(p);
+ }
+}
+function changeMonth(by){
+ const d=new Date(selectedDay+TAIPEI);selectedDay=Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+by,1)-TAIPEI;renderMonth();
+}
+$("prevMonth").onclick=()=>changeMonth(-1);
+$("nextMonth").onclick=()=>changeMonth(1);
+$("calToday").onclick=()=>{selectedDay=dayStart(Date.now());renderMonth();};
+function openExtension(r){
+ extension=r.id;
+ $("extendCurrent").textContent="原還車時間 "+twIso(r.end).replace("T"," ");
+ $("extendTo").min=twIso(Math.max(r.end,Date.now())+60000);
+ $("extendTo").value=twIso(Math.max(r.end,Date.now())+3600000);
+ $("extendError").textContent="";
+ $("extendDialog").showModal();
+}
+$("extendCancel").onclick=()=>$("extendDialog").close();
+$("extendForm").onsubmit=async e=>{
+ e.preventDefault();if(busy)return;
+ const end=twMs($("extendTo").value);
+ setBusy(true);
+ try{
+   await requireApproved();
+   await loadRecords("extend",{bid:extension,ends_ms:end});
+   $("extendDialog").close();
+   bookingNotice("已延長至 "+timeText(end)+"。手機推播已按新時間計算，已匯入的行事曆請刪除舊事件再重新加入。");
+ }catch(err){$("extendError").textContent=err.message;}
+ finally{setBusy(false);}
+};
+
 function displaySchedule(){
+  renderMonth();
   $("slots").replaceChildren();
   const upcoming=sharedSlots.filter(s=>s.status==="using" || s.end>Date.now());
   if(!upcoming.length) $("slots").textContent="目前沒有已占用的時段。";
@@ -1782,27 +1867,18 @@ function pickupError(record,now=Date.now()){
   return "";
 }
 function refreshReturnNotice(){
-  clearTimeout(returnTimer);
-  const notice=$("returnNotice");
-  const now=Date.now();
-  const trip=authUser && application?.status==="approved" && records.find(r=>
-    r.employee?.code===authUser.id && r.status==="using" && !r.unsynced && Number.isFinite(r.end));
-  if(!trip){
-    notice.hidden=true;
-    $("returnText").textContent="";
-    return;
-  }
-  const left=trip.end-now;
-  notice.hidden=left>HALF_HOUR;
-  if(!notice.hidden){
-    notice.classList.toggle("overdue",left<=0);
-    const label=left<=0 ? "已到還車時間" : "距離還車還有 "+Math.ceil(left/60000)+" 分鐘";
-    $("returnText").textContent="RGA-1223 · "+label+"。預定還車 "+timeText(trip.end)+"，請完成還車登記。";
-  }
-  if(left>0){
-    const wait=left>HALF_HOUR ? left-HALF_HOUR : (left%60000 || 60000);
-    returnTimer=setTimeout(refreshReturnNotice,Math.min(wait,2147483647));
-  }
+ clearTimeout(returnTimer);
+ const notice=$("returnNotice"),now=Date.now();
+ const trip=authUser&&application?.status==="approved"&&records.find(r=>r.employee?.code===authUser.id&&r.status==="using"&&!r.unsynced&&Number.isFinite(r.end));
+ notice.hidden=!trip;
+ if(!trip){$("returnText").textContent="";$("clockLeft").textContent="";return;}
+ const left=trip.end-now,seconds=Math.max(0,Math.ceil(left/1000));
+ notice.classList.toggle("overdue",left<=0);
+ notice.classList.toggle("onTime",left>3600000);
+ const text=(left<=0?"已到還車時間":left<=3600000?"請準備還車":"使用中")+" · "+timeText(trip.end)+" 還車";
+ if($("returnText").textContent!==text)$("returnText").textContent=text;
+ $("clockLeft").textContent=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,"0")).join(":");
+ if(left>0)returnTimer=setTimeout(refreshReturnNotice,Math.min(left,1000));
 }
 $("goReturn").onclick=()=>{
   if(busy) return;
@@ -1824,8 +1900,8 @@ function returnCalendar(item){
     "DTEND:"+calendarStamp(item.end+10*60000),
     "SUMMARY:歸還公務車 RGA-1223","TRANSP:TRANSPARENT",
     "DESCRIPTION:請完成還車拍照、里程登記及簽名。",
-    "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT30M",
-    "DESCRIPTION:公務車 RGA-1223 將於 30 分鐘後歸還",
+    "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT1H",
+    "DESCRIPTION:公務車 RGA-1223 將於 1 小時後歸還",
     "END:VALARM","END:VEVENT","END:VCALENDAR",""
   ].join("\r\n");
 }
@@ -1882,6 +1958,7 @@ function renderRecords() {
       `;
     }
 
+    if(!item.legacy && !item.unsynced && (item.status==="using" || (item.status==="booked" && item.end>Date.now()))) buttons+='<button data-id="'+id+'" data-action="extend" class="secondary">延長用車</button>';
     if(!item.legacy && ["booked","using"].includes(item.status) && item.end>Date.now() && item.unsynced?.stage!=="return") buttons+=calendarLink(item);
     return `
       <div class="card">
@@ -1893,6 +1970,7 @@ function renderRecords() {
           至 ${escapeHtml(timeText(item.end))}</p>
         ${item.status==="booked" ? '<p class="pickupTime">最早取車 '+escapeHtml(timeText(item.start-HALF_HOUR))+'</p>' : ""}
         <p>用途：${escapeHtml(item.purpose)}</p>
+        ${missingPhotos(item)?'<p class="small">車況照待同步至 OneDrive，請保留原裝置資料。</p>':""}
         ${item.unsynced ? '<p class="bad">里程待同步，取還車尚未完成。</p>':""}
         <div class="row">${buttons}</div>
       </div>
@@ -1921,8 +1999,8 @@ $("bookingForm").onsubmit = async event => {
 
   try {
     await requireApproved();
-    const start = new Date($("startTime").value).getTime();
-    const end = new Date($("endTime").value).getTime();
+    const start = twMs($("startTime").value);
+    const end = twMs($("endTime").value);
     const purpose = $("purpose").value.trim();
 
     if (!Number.isFinite(start) || !Number.isFinite(end) ||
@@ -2205,6 +2283,79 @@ async function openTrip(record,stage,restore=null) {
   try { await meter(); updateFloor(); }
   catch { $("meterHint").textContent="暫時無法讀取共用里程，儲存時會重新查核。"; }
 }
+async function office(op,data={},blob=null){
+ const client=sb;
+ const token=(await client.auth.getSession()).data.session?.access_token;
+ if(!token)throw new Error("請重新登入");
+ const u=new URL(SUPABASE_URL+"/functions/v1/ky-office");
+ u.searchParams.set("op",op);
+ if(blob)u.searchParams.set("path",data.path);
+ const r=await fetch(u,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":blob?"image/jpeg":"application/json"},body:blob||JSON.stringify(data),cache:"no-store"});
+ if(op==="photo"&&r.ok)return {data:await r.blob()};
+ const body=await r.json();
+ if(body.legacy&&op==="photo")return client.storage.from("ky-license-staging").download(data.path);
+ if(!r.ok)throw new Error(body.error||"連線失敗，請重新登入或稍後再試");
+ return body;
+}
+async function phone(enable){
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw new Error("請用 Safari 加入主畫面，再從主畫面開啟。也可改用行事曆提醒。");
+ if(enable && await Notification.requestPermission()!=="granted")throw new Error("尚未允許通知，請確認手機設定。");
+ await navigator.serviceWorker.register("./ky-push.js");
+ const reg=await navigator.serviceWorker.ready;
+ let sub=await reg.pushManager.getSubscription();
+ if(enable){
+  const {key}=await office("key");
+  const bytes=Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-key.length%4)%4)),c=>c.charCodeAt(0));
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+  await office("subscribe",{sub:sub.toJSON()});
+ }else if(sub){
+  await office("unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();
+ }
+ $("pushOff").hidden=!enable;
+ $("pushInfo").textContent=enable?"本機已開啟還車前 1 小時推播。共用裝置交給他人前請停用。":"已停用本機提醒。";
+}
+for(const id of ["pushOn","pushOff"])$(id).onclick=async()=>{
+ if(busy)return;
+ setBusy(true);
+ try{await phone(id==="pushOn");}
+ catch(e){$("pushInfo").textContent=e.message;}finally{setBusy(false);}
+};
+function missingPhotos(r){
+ return !r.legacy && [r.pickup,r.returned].some(t=>t?.photos?.length&&!t.copied);
+}
+let copying=false;
+async function backup(r){
+ if(copying || !missingPhotos(r) || authUser?.id!==r.employee.code)return;
+ copying=true;
+ const epoch=authEpoch,uid=authUser.id;
+ try{
+  for(const [stage,t] of [["pickup",r.pickup],["return",r.returned]]){
+    if(!t?.photos?.length||t.copied)continue;
+    for(const [idx,src] of t.photos.entries()){
+      if(epoch!==authEpoch||!validDataImage(src))throw new Error("請檢查原照片或重新登入");
+      const blob=await (await fetch(src)).blob();
+      await office("upload",{path:uid+"/"+r.id+"/"+stage+"/"+(idx+1)+".jpg"},blob);
+    }
+    const current=await requestResult(db.transaction("records","readonly").objectStore("records").get(r.id));
+    const key=stage==="pickup"?"pickup":"returned";
+    if(!current?.[key]||current[key].savedAt!==t.savedAt)throw new Error("本機紀錄已變動，請重新整理");
+    current[key].copied=true;await writeRecord(current);t.copied=true;
+  }
+  if(epoch===authEpoch) $("copyState").textContent="OneDrive 照片已核對完成。";
+ }catch(e){if(epoch===authEpoch)$("copyState").textContent="照片仍在原裝置，請勿清除瀏覽資料。"+e.message;}
+ finally{copying=false;if(epoch===authEpoch&&!busy)await refreshSchedule();}
+}
+$("retryPhotos").onclick=async()=>{
+ if(busy||copying)return;
+ setBusy(true);
+ try{
+  await loadRecords();
+  const waiting=records.filter(missingPhotos);
+  $("copyState").textContent=waiting.length?"正在同步，請保持此頁開啟…":"此裝置沒有等待同步的照片。";
+  for(const item of waiting)await backup(item);
+  await loadRecords();
+ }catch(e){$("copyState").textContent=e.message;}finally{setBusy(false);}
+};
 async function syncTrip(record){
   const {stage,trip}=record.unsynced;
   await meter(stage,trip.mileage,record.id);
@@ -2212,6 +2363,7 @@ async function syncTrip(record){
   delete updated.unsynced;
   updated[stage==="pickup"?"pickup":"returned"]=trip;
   await writeRecord(updated);
+  void backup(updated);
   try {await loadRecords();} catch {records=records.map(r=>r.id===updated.id?updated:r);renderRecords();}
 }
 
@@ -2310,7 +2462,7 @@ function stageDetail(title,data) {
     return `<h3>${escapeHtml(title)}</h3><p>尚未完成</p>`;
   }
 
-  if(data.remote) return "<h3>"+escapeHtml(title)+"</h3><p>里程："+escapeHtml(data.mileage)+" 公里。照片與簽名請在原裝置查看。</p>";
+  if(data.remote) return "<h3>"+escapeHtml(title)+"</h3><p>里程："+escapeHtml(data.mileage)+" 公里。本頁照片與簽名預覽請使用原裝置。</p>";
   const images=(data.photos || []).map((src,i)=>{
     if(!validDataImage(src)) return "";
     const label=escapeHtml(data.labels?.[i] || "車況照片 "+(i+1));
@@ -2356,6 +2508,7 @@ $("records").onclick = async event => {
     }
 
     const action = button.dataset.action;
+    if(action==="extend"&&!record.legacy&&["using","booked"].includes(record.status)){openExtension(record);return;}
     if(action==="import" && record.legacy && record.status==="booked"){
       if(await reserveSlot(record.id,record.start,record.end,record.purpose)) bookingNotice("舊預約已同步。");
       return;
@@ -2379,7 +2532,7 @@ $("records").onclick = async event => {
         <p>${escapeHtml(timeText(record.start))}<br>
           至 ${escapeHtml(timeText(record.end))}</p>
         <p>用途：${escapeHtml(record.purpose)}</p>
-        <div class="notice">照片與簽名只存本機。</div>
+        <div class="notice">照片同步狀態請查看租借紀錄，簽名保留於原裝置。</div>
         ${stageDetail("取車",record.pickup)}
         ${stageDetail("還車",record.returned)}
       `;
@@ -2459,7 +2612,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-FINAL-08 設定已載入；請登入確認後端權限。";
+      "KY-FINAL-09 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
