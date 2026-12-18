@@ -84,6 +84,31 @@ canvas{
   background:white;touch-action:none
 }
 .signature-preview{max-width:100%;border:1px solid #ddd}
+html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[open]) #tripDialog{overflow:hidden;overscroll-behavior:none}
+#signDialog{width:min(96vw,850px);max-width:96vw;max-height:98dvh;overflow:hidden;padding:12px;overscroll-behavior:none;touch-action:none}
+#signDialog canvas{height:min(52dvh,360px);border:2px dashed #83a4be;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#signDialog .row{justify-content:space-between;flex-wrap:nowrap;gap:6px;margin-top:8px}
+#signDialog button{padding:8px 10px}
+#signDialog h2{margin:0 0 8px;font-size:17px}
+#signaturePreview{width:100%;max-height:125px;object-fit:contain;border:1px solid #bccbdd}
+.viewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.viewGrid article{border:1px solid #cbdae7;border-radius:12px;padding:6px;text-align:center}
+.viewGrid button{display:block;width:100%;padding:6px}
+.viewGrid .shot{background:#edf5fb;color:#123b63;min-height:90px;font-weight:600}
+.viewGrid img{display:block;width:100%;height:96px;object-fit:cover;border-radius:6px;margin-bottom:4px}
+.viewGrid .tools{display:flex;gap:3px;margin-top:4px}
+.viewGrid .tools button{background:white;color:#1767a5;font-size:14px}
+.viewGrid .tools button:last-child:not(:only-child){color:#a33434}
+.choice{flex:1;padding:12px;margin:0;border:1px solid #bacddd;border-radius:10px;text-align:center}
+.choice:has(:checked){background:#e4f3ff;border-color:#1767a5}
+.choice input{width:auto;accent-color:#1767a5}
+.photos figure{margin:0;text-align:center;font-size:14px}
+#servicePanel{border-radius:10px;background:#e8f3ff;padding:14px;margin-bottom:18px;line-height:1.7}
+#servicePanel.due{background:#fff1cd;border:1px solid #d39524}
+#servicePanel p{margin:4px 0}
+#meterHint{margin:6px 0}
+#viewCount{font-weight:400;color:#52677e}
+@media(max-height:340px){#signDialog h2{display:none}#signDialog canvas{height:48dvh}}
 </style>
 </head>
 <body>
@@ -92,7 +117,7 @@ canvas{
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-AUTH-04｜登入與權限路由
+    版本 KY-TRIP-05｜車況紀錄與保養提醒
   </p>
 </header>
 
@@ -101,7 +126,7 @@ canvas{
     <strong>測試版</strong><br>
     帳號、申請資料及駕照存於 Supabase。
     駕照為私有圖片，預覽連結有效 5 分鐘。<br>
-    預約、車況照片及簽名仍只存此瀏覽器；
+    里程與保養提醒跨裝置共用。預約、車況照片及簽名只存此瀏覽器；
     尚未串接 OneDrive、Excel 或 Outlook。
     請先使用測試資料。
   </div>
@@ -276,6 +301,11 @@ canvas{
     </section>
 
     <section id="adminSection" class="hidden">
+      <div id="servicePanel">
+        <strong>RGA-1223 · 每 5,000 公里保養提醒</strong>
+        <p role="status" id="serviceText">查詢中…</p>
+        <button type="button" id="ackService" hidden>標記保養已完成</button>
+      </div>
       <h2>管理員｜帳號申請審核</h2>
       <p class="small">
         查看駕照後再核准。圖片連結有效 5 分鐘；
@@ -340,47 +370,48 @@ canvas{
     <label for="mileage">里程數（公里）</label>
     <input id="mileage" type="number" min="0"
       max="9999999" step="1" required>
-
+      <p class="small" id="meterHint" aria-live="polite">正在查詢最新里程…</p>
     <label for="condition">車況說明</label>
     <textarea id="condition" maxlength="1000"></textarea>
-
-    <label for="tripPhoto">車況照片</label>
-    <input id="tripPhoto" type="file"
-      accept="image/jpeg,image/png">
-
-    <p class="small">
-      可逐張加入，最多 8 張，測試至少 1 張。
-      建議拍攝左前、右前、左後、右後、損傷、里程及車內。
-    </p>
-    <div id="tripPhotos" class="photos"></div>
-
+    <h3>車況照片 <small id="viewCount"></small></h3>
+    <p class="small">四個車角及車內各拍一張。點照片可重拍。</p>
+    <div class="viewGrid" id="photoViews"></div>
+    <h3>車損紀錄</h3>
     <div class="row">
-      <button id="clearPhotos" type="button"
-        class="secondary">清除照片</button>
+      <label class="choice"><input type="radio" name="damage" id="intact" required> 無車損</label>
+      <label class="choice"><input type="radio" name="damage" id="damaged"> 有車損</label>
     </div>
-
-    <label>測試手寫簽名</label>
-    <canvas id="signature" width="1000" height="360"
-      aria-label="手寫簽名區"></canvas>
-
-    <div class="row">
-      <button id="clearSignature" type="button"
-        class="secondary">重簽</button>
+    <div id="damageBox" hidden>
+      <p class="small">請拍攝 1 至 6 張車損照片，點照片可重拍。</p>
+      <div class="viewGrid" id="damageViews"></div>
     </div>
-
+    <input hidden type="file" accept="image/jpeg,image/png" capture="environment" id="tripPhoto">
+    <input hidden type="file" accept="image/jpeg,image/png" id="albumPhoto">
+    <h3>駕駛簽名</h3>
+    <img id="signaturePreview" hidden alt="本次簽名">
+    <button type="button" id="openSignature">開啟簽名視窗</button>
     <label class="check small">
       <input id="tripConfirmed" type="checkbox" required>
       <span>我已確認照片、里程及車況。</span>
     </label>
 
     <div class="row">
-      <button id="saveTrip" type="submit">儲存於本機</button>
+      <button id="saveTrip" type="submit">確認送出</button>
       <button id="closeTrip" type="button"
         class="secondary">取消</button>
     </div>
   </form>
 </dialog>
 
+<dialog id="signDialog" aria-labelledby="signTitle">
+  <h2 id="signTitle">請在框內簽名</h2>
+  <canvas id="signature" width="1000" height="480" aria-label="手寫簽名區"></canvas>
+  <div class="row">
+    <button type="button" id="cancelSignature" class="secondary">取消</button>
+    <button type="button" id="clearSignature" class="secondary">清除重簽</button>
+    <button type="button" id="acceptSignature">確認簽名</button>
+  </div>
+</dialog>
 <dialog id="detailDialog">
   <h2>本機租借詳細紀錄</h2>
   <div id="detailContent"></div>
@@ -516,7 +547,8 @@ function setBusy(value) {
     }
   });
 
-  $("tripPhoto").disabled = value;
+  $("tripPhoto").disabled = $("albumPhoto").disabled = value;
+  for(const id of ["intact","damaged","condition","mileage","tripConfirmed"]) $(id).disabled=value;
   $("adminFilter").disabled = value;
 
   if (!sb) {
@@ -840,6 +872,7 @@ async function refreshAccount() {
   renderDashboard();
   $("adminList").replaceChildren();
   if (isAdmin) {
+    await refreshService();
     try { await loadAdminApplications(); }
     catch (error) {
       $("adminList").textContent = "清單載入失敗，請重新整理：" + error.message;
@@ -1389,10 +1422,13 @@ function clearRentalView() {
   if ($("detailDialog").open) $("detailDialog").close();
   tripPhotos = [];
   renderTripPhotos();
-  clearSignature();
+  resetInk();
 }
 function clearProtectedState() {
   authEpoch++;
+  vehicleKm=reminder=null;
+  $("serviceText").textContent="查詢中…";
+  $("ackService").hidden=true;
   authUser = application = null;
   isAdmin = false;
   $("dashboard").classList.add("hidden");
@@ -1576,7 +1612,9 @@ function renderRecords() {
         class="secondary">查看</button>
     `;
 
-    if (item.status === "booked") {
+    if (item.unsynced) {
+      buttons += `<button data-id="${id}" data-action="sync">重試同步</button>`;
+    } else if (item.status === "booked") {
       buttons += `
         <button data-id="${id}" data-action="pickup">取車</button>
         <button data-id="${id}" data-action="cancel"
@@ -1584,7 +1622,7 @@ function renderRecords() {
       `;
     }
 
-    if (item.status === "using") {
+    if (!item.unsynced && item.status === "using") {
       buttons += `
         <button data-id="${id}" data-action="return">還車</button>
       `;
@@ -1599,6 +1637,7 @@ function renderRecords() {
         <p>${escapeHtml(timeText(item.start))}<br>
           至 ${escapeHtml(timeText(item.end))}</p>
         <p>用途：${escapeHtml(item.purpose)}</p>
+        ${item.unsynced ? '<p class="bad">里程待同步，取還車尚未完成。</p>':""}
         <div class="row">${buttons}</div>
       </div>
     `;
@@ -1683,45 +1722,170 @@ function validDataImage(value) {
     /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(value);
 }
 
-function renderTripPhotos() {
-  $("tripPhotos").replaceChildren();
+let vehicleKm = null;
+let reminder = null;
+let meterRequest = 0;
+async function meter(op="read",reading=null,trip_id=null) {
+  const epoch=authEpoch, seq=++meterRequest;
+  const {data,error}=await sb.rpc("ky_meter",{op,reading,trip_id});
+  if(error || !data) throw new Error(error?.message || "無法查詢車輛里程");
+  if(epoch!==authEpoch || !authUser) throw new Error("請重新登入。");
+  if(seq!==meterRequest) return data;
+  vehicleKm=data.km;
+  if(isAdmin){
+    reminder=data.due;
+    $("servicePanel").classList.toggle("due",!!reminder);
+    $("serviceText").textContent=data.km==null ? "尚無共用里程，首次取還車時建立。" :
+      "最新里程 "+data.km.toLocaleString("zh-TW")+" 公里。"+
+      (reminder ? "已達 "+reminder.toLocaleString("zh-TW")+" 公里，請安排保養。" : "下次提醒 "+data.next.toLocaleString("zh-TW")+" 公里。");
+    $("ackService").hidden=!reminder;
+  }
+  return data;
+}
+async function refreshService(){
+  if(!isAdmin || !authUser) return;
+  try {await meter();}
+  catch(error){if(isAdmin) $("serviceText").textContent="保養資訊更新失敗，請重新整理。";}
+}
+$("ackService").onclick=async()=>{
+  const mark=reminder;
+  if(busy || !isAdmin || !mark || !confirm("確認已完成 "+mark+" 公里保養？所有管理員的本次提醒都會清除。")) return;
+  setBusy(true);
+  try {await meter("ack",mark);}
+  catch(error){alert(error.message);await refreshService();}
+  finally {setBusy(false);}
+};
+setInterval(()=>{
+  if(isAdmin && !document.hidden && !busy && !$("adminSection").classList.contains("hidden")) refreshService();
+},60000);
+function mileageFloor(){
+  let min=vehicleKm ?? 0;
+  for(const r of records){
+    for(const km of [r.pickup?.mileage,r.returned?.mileage]){
+      if(Number.isInteger(km)) min=Math.max(min,km);
+    }
+  }
+  return min;
+}
+function updateFloor(){
+  const min=mileageFloor();
+  $("mileage").min=min;
+  $("meterHint").textContent="RGA-1223 · 本次里程不得低於 "+min.toLocaleString("zh-TW")+" 公里";
+  $("mileage").oninput();
+}
+$("mileage").oninput=()=>{
+  const el=$("mileage");
+  el.setCustomValidity(el.value && Number(el.value)<Number(el.min) ? "里程不得低於 "+el.min+" 公里" : "");
+  $("tripConfirmed").checked=false;
+};
 
-  tripPhotos.filter(validDataImage).forEach(src => {
+const views = ["車左前","車右前","車左後","車右後","車內"];
+let shotIndex = 0;
+let confirmedInk = "";
+function shotCard(index,label) {
+  const card = document.createElement("article");
+  const src = tripPhotos[index];
+  function choose(id) {
+    if (busy) return;
+    shotIndex = index;
+    $(id).value = "";
+    $(id).click();
+  }
+  const shot = document.createElement("button");
+  shot.type = "button";
+  shot.className = "shot";
+  shot.onclick = () => choose("tripPhoto");
+  if (src) {
     const image = new Image();
     image.src = src;
-    image.alt = "車況測試照片";
-    $("tripPhotos").append(image);
-  });
+    image.alt = label;
+    shot.append(image);
+  }
+  shot.append((src ? "✓ " : "＋ 拍攝") + label);
+  const tools = document.createElement("div");
+  tools.className = "tools";
+  const album = document.createElement("button");
+  album.type = "button";
+  album.textContent = "選相簿";
+  album.setAttribute("aria-label",label+"選相簿");
+  album.onclick = () => choose("albumPhoto");
+  tools.append(album);
+  if (src) {
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "移除";
+    del.onclick = () => {
+      if (busy) return;
+      if (index < views.length) tripPhotos[index] = null;
+      else tripPhotos.splice(index,1);
+      renderTripPhotos();
+    };
+    tools.append(del);
+  }
+  card.append(shot,tools);
+  return card;
 }
-
-$("tripPhoto").onchange = async event => {
-  const file = event.target.files[0];
-  if (!file || busy) return;
-
-  if (tripPhotos.length >= 8) {
-    event.target.value = "";
-    alert("最多 8 張照片。");
+function renderTripPhotos() {
+  $("tripConfirmed").checked=false;
+  $("viewCount").textContent = views.filter((_,i)=>tripPhotos[i]).length + " / 5";
+  $("photoViews").replaceChildren(...views.map((v,i)=>shotCard(i,v)));
+  $("damageBox").hidden = !$("damaged").checked;
+  $("damageViews").replaceChildren();
+  if ($("damaged").checked) {
+    const n = tripPhotos.slice(5).length;
+    for(let i=0;i<Math.min(n+1,6);i++) $("damageViews").append(shotCard(5+i,"車損 "+(i+1)));
+  }
+}
+$("intact").onchange = () => {
+  if (tripPhotos.length>5 && !confirm("改為無車損並移除本次車損照片？")) {
+    $("damaged").checked=true;
     return;
   }
-
-  setBusy(true);
-
-  try {
-    tripPhotos.push(await compressImage(file,25));
-    renderTripPhotos();
-  } catch (error) {
-    alert(error.message);
-  } finally {
-    event.target.value = "";
-    setBusy(false);
-  }
-};
-
-$("clearPhotos").onclick = () => {
-  if (busy) return;
-  tripPhotos = [];
+  tripPhotos.splice(5);
   renderTripPhotos();
 };
+$("damaged").onchange = renderTripPhotos;
+$("tripPhoto").onchange = $("albumPhoto").onchange = async event => {
+  const file=event.target.files[0], index=shotIndex;
+  event.target.value="";
+  if (!file || busy || index<0 || index>10) return;
+  setBusy(true);
+  try {
+    tripPhotos[index] = await compressImage(file,25);
+    renderTripPhotos();
+  } catch(error) { alert(error.message); }
+  finally { setBusy(false); }
+};
+function resetInk() {
+  if ($("signDialog").open) $("signDialog").close();
+  confirmedInk="";
+  $("signaturePreview").removeAttribute("src");
+  $("signaturePreview").hidden=true;
+  $("openSignature").textContent="開啟簽名視窗";
+  clearSignature();
+}
+$("openSignature").onclick=()=>{
+  if (busy) return;
+  clearSignature();
+  $("signDialog").showModal();
+  const rect=canvas.getBoundingClientRect();
+  canvas.width=Math.round(rect.width*2);
+  canvas.height=Math.round(rect.height*2);
+  ctx.lineWidth=5;
+  ctx.lineCap=ctx.lineJoin="round";
+  ctx.strokeStyle="#162c46";
+};
+$("cancelSignature").onclick=()=>$("signDialog").close();
+$("acceptSignature").onclick=()=>{
+  if(!signed) return alert("請先在框內簽名。");
+  confirmedInk=canvas.toDataURL("image/png");
+  $("signaturePreview").src=confirmedInk;
+  $("signaturePreview").hidden=false;
+  $("openSignature").textContent="重新簽名";
+  $("tripConfirmed").checked=false;
+  $("signDialog").close();
+};
+$("signDialog").addEventListener("close",clearSignature);
 
 function clearSignature() {
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -1743,7 +1907,7 @@ function signaturePoint(event) {
 }
 
 canvas.onpointerdown = event => {
-  if (busy) return;
+  if (busy || !event.isPrimary) return;
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
 
@@ -1758,7 +1922,7 @@ canvas.onpointerdown = event => {
 };
 
 canvas.onpointermove = event => {
-  if (!drawing || busy) return;
+  if (!drawing || busy || !event.isPrimary) return;
   event.preventDefault();
 
   const point = signaturePoint(event);
@@ -1767,7 +1931,7 @@ canvas.onpointermove = event => {
 };
 
 ["pointerup","pointercancel","lostpointercapture"].forEach(name => {
-  canvas.addEventListener(name,() => drawing = false);
+  canvas.addEventListener(name,event => { if(event.isPrimary) drawing=false; });
 });
 
 $("closeTrip").onclick = () => {
@@ -1778,30 +1942,45 @@ $("tripDialog").addEventListener("cancel",event => {
   if (busy) event.preventDefault();
 });
 
-function openTrip(record,stage) {
+async function openTrip(record,stage,restore=null) {
   activeId = record.id;
   activeStage = stage;
   tripPhotos = [];
-
   $("tripForm").reset();
-  clearSignature();
+  resetInk();
+  $("tripTitle").textContent = stage === "pickup" ? "取車確認" : "還車確認";
+  if(restore){
+    tripPhotos=[...restore.photos];
+    $("condition").value=restore.condition;
+    $("mileage").value=restore.mileage;
+    $(restore.damage?"damaged":"intact").checked=true;
+  }
   renderTripPhotos();
-
-  $("tripTitle").textContent = stage === "pickup"
-    ? "取車確認" : "還車確認";
-
-  $("mileage").min = stage === "return"
-    ? record.pickup.mileage : 0;
-
   $("tripDialog").showModal();
+  $("tripDialog").scrollTop=0;
+  updateFloor();
+  try { await meter(); updateFloor(); }
+  catch { $("meterHint").textContent="暫時無法讀取共用里程，儲存時會重新查核。"; }
+}
+async function syncTrip(record){
+  const {stage,trip}=record.unsynced;
+  await meter(stage,trip.mileage,record.id);
+  const updated={...record,status:stage==="pickup"?"using":"done"};
+  delete updated.unsynced;
+  updated[stage==="pickup"?"pickup":"returned"]=trip;
+  await writeRecord(updated);
+  await loadRecords();
 }
 
 $("tripForm").onsubmit = async event => {
   event.preventDefault();
   if (busy || !db) return;
 
-  if (!tripPhotos.length) return alert("請至少加入一張照片。");
-  if (!signed) return alert("請完成測試簽名。");
+  const missing=views.filter((_,i)=>!validDataImage(tripPhotos[i]));
+  if(missing.length) return alert("尚缺照片："+missing.join("、"));
+  if(!$("intact").checked && !$("damaged").checked) return alert("請確認是否有車損。");
+  if($("damaged").checked && (tripPhotos.length<6 || tripPhotos.length>11)) return alert("有車損請拍攝 1 至 6 張車損照。");
+  if (!confirmedInk) return alert("請開啟簽名視窗並確認簽名。");
   if (!$("tripConfirmed").checked) return alert("請勾選確認。");
 
   setBusy(true);
@@ -1833,8 +2012,8 @@ $("tripForm").onsubmit = async event => {
     }
 
     if (activeStage === "pickup") {
-      if (Date.now() < record.start ||
-          Date.now() >= record.end) {
+      if (!record.unsynced && (Date.now() < record.start ||
+          Date.now() >= record.end)) {
         throw new Error("目前不在預約取車時段內。");
       }
 
@@ -1847,36 +2026,42 @@ $("tripForm").onsubmit = async event => {
         mileage < record.pickup.mileage) {
       throw new Error("還車里程不能小於取車里程。");
     }
-
+    if(mileage<mileageFloor()) throw new Error("里程不得低於 "+mileageFloor()+" 公里。");
+    if(mileageFloor()===0 || mileage-mileageFloor()>1000){
+      if(!confirm("請核對儀表板讀數 "+mileage.toLocaleString("zh-TW")+" 公里。送出後不得倒退，確認儲存？")) return;
+    }
     const trip = {
       mileage,
       condition:$("condition").value.trim(),
       photos:[...tripPhotos],
-      signature:canvas.toDataURL("image/png"),
+      damage:$("damaged").checked,
+      labels:[...views,...tripPhotos.slice(5).map((_,i)=>"車損 "+(i+1))],
+      signature:confirmedInk,
       confirmed:true,
       savedAt:Date.now()
     };
 
-    const updated = {...record};
-
-    if (activeStage === "pickup") {
-      updated.pickup = trip;
-      updated.status = "using";
-    } else {
-      updated.returned = trip;
-      updated.status = "done";
+    const draft={...record,unsynced:{stage:activeStage,trip}};
+    await writeRecord(draft);
+    try { await syncTrip(draft); }
+    catch (err) {
+      await loadRecords();
+      if (err.message.includes("里程不得低於")) {
+        await writeRecord(record);
+        await loadRecords();
+        await meter(); updateFloor();
+        throw err;
+      }
+      $("tripDialog").close();
+      throw new Error("資料暫存本機，尚未完成取還車。請從紀錄按「重試同步」。"+err.message);
     }
-
-    await writeRecord(updated);
-    await loadRecords();
 
     $("tripDialog").close();
     $("tripForm").reset();
     tripPhotos = [];
     renderTripPhotos();
-    clearSignature();
-
-    notify("取還車資料已存本機，尚未同步雲端。");
+    resetInk();
+    notify("取還車完成。里程已同步，照片與簽名僅存於本機。");
   } catch (error) {
     alert(error.message);
   } finally {
@@ -1889,24 +2074,24 @@ function stageDetail(title,data) {
     return `<h3>${escapeHtml(title)}</h3><p>尚未完成</p>`;
   }
 
-  const images = (data.photos || [])
-    .filter(validDataImage)
-    .map(src =>
-      `<img src="${escapeHtml(src)}" alt="車況照片">`
-    ).join("");
-
+  const images=(data.photos || []).map((src,i)=>{
+    if(!validDataImage(src)) return "";
+    const label=escapeHtml(data.labels?.[i] || "車況照片 "+(i+1));
+    return `<figure><img src="${escapeHtml(src)}" alt="${label}"><figcaption>${label}</figcaption></figure>`;
+  }).join("");
   const signature = validDataImage(data.signature)
     ? `<img class="signature-preview"
-         src="${escapeHtml(data.signature)}" alt="測試簽名">`
+         src="${escapeHtml(data.signature)}" alt="駕駛簽名">`
     : "";
 
   return `
     <h3>${escapeHtml(title)}</h3>
     <p>里程：${escapeHtml(data.mileage)} 公里</p>
+    ${typeof data.damage==="boolean" ? `<p>車損：${data.damage?"有車損":"無車損"}</p>` : ""}
     <p>車況：${escapeHtml(data.condition || "未填")}</p>
     <p>${escapeHtml(timeText(data.savedAt))}</p>
     <div class="photos">${images}</div>
-    <p>測試簽名：</p>${signature}
+    <p>駕駛簽名：</p>${signature}
   `;
 }
 
@@ -1935,6 +2120,18 @@ $("records").onclick = async event => {
 
     const action = button.dataset.action;
 
+    if(action==="sync" && record.unsynced){
+      try { await syncTrip(record); }
+      catch(error){
+        if(!error.message.includes("里程不得低於")) throw error;
+        const {unsynced,...original}=record;
+        await openTrip(original,unsynced.stage,unsynced.trip);
+        alert("共用里程已更新。請核對里程後重簽，照片已保留。");
+        return;
+      }
+      notify("里程已同步，取還車紀錄已儲存。");
+      return;
+    }
     if (action === "detail") {
       $("detailContent").innerHTML = `
         <p>${escapeHtml(record.employee.name)}</p>
@@ -1942,7 +2139,7 @@ $("records").onclick = async event => {
         <p>${escapeHtml(timeText(record.start))}<br>
           至 ${escapeHtml(timeText(record.end))}</p>
         <p>用途：${escapeHtml(record.purpose)}</p>
-        <div class="notice">只存本機，尚未同步雲端。</div>
+        <div class="notice">照片與簽名只存本機。</div>
         ${stageDetail("取車",record.pickup)}
         ${stageDetail("還車",record.returned)}
       `;
@@ -1955,11 +2152,11 @@ $("records").onclick = async event => {
       notify("本機預約已取消。");
     } else if (action === "pickup" &&
         record.status === "booked") {
-      openTrip(record,"pickup");
+      await openTrip(record,"pickup");
     } else if (action === "return" &&
         record.status === "using") {
       if (!record.pickup) throw new Error("取車資料不完整。");
-      openTrip(record,"return");
+      await openTrip(record,"return");
     } else {
       throw new Error("目前不能執行此操作。");
     }
@@ -2014,7 +2211,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-AUTH-04 設定已載入；請登入確認後端權限。";
+      "KY-TRIP-05 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
