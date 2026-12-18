@@ -85,11 +85,41 @@ canvas{
 }
 .signature-preview{max-width:100%;border:1px solid #ddd}
 html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[open]) #tripDialog{overflow:hidden;overscroll-behavior:none}
-#signDialog{width:min(96vw,850px);max-width:96vw;max-height:98dvh;overflow:hidden;padding:12px;overscroll-behavior:none;touch-action:none}
-#signDialog canvas{height:min(52dvh,360px);border:2px dashed #83a4be;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#signDialog .row{justify-content:space-between;flex-wrap:nowrap;gap:6px;margin-top:8px}
-#signDialog button{padding:8px 10px}
-#signDialog h2{margin:0 0 8px;font-size:17px}
+#signDialog{
+  position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;
+  width:100vw;height:100vh;width:100dvw;height:100dvh;
+  max-width:none;max-height:none;overflow:hidden;
+  overscroll-behavior:none;touch-action:none;background:#f0f5fa
+}
+#signDialog::backdrop{background:#f0f5fa}
+#signScreen{position:absolute;inset:0;background:#f0f5fa;overflow:hidden;touch-action:none}
+#signBoard{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:100%;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  gap:8px;padding:10px;
+  padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+          max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+@media (orientation:portrait){
+  #signBoard{
+    width:100vh;height:100vw;width:100dvh;height:100dvw;
+    transform:translate(-50%,-50%) rotate(90deg);
+    padding:max(8px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom))
+            max(8px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-top))
+  }
+}
+#signDialog canvas{width:100%;height:100%;min-height:0;min-width:0;border:2px dashed #83a4be;touch-action:none}
+#signDialog .row{justify-content:space-between;flex-wrap:nowrap;gap:6px;margin:0}
+#signDialog button{padding:8px 14px;font-weight:600}
+#signDialog h2{margin:0;font-size:16px;color:#123b63}
+#signDialog h2 small{color:#516a81;font-weight:400;margin-left:12px}
+#acceptSignature{margin-left:auto}
+#returnNotice{position:sticky;top:0;z-index:4;background:#fff2cf;color:#6c3900;box-shadow:0 3px 10px #35200012}
+#returnNotice.overdue{color:#8a2222;background:#ffe9e5;border-color:#f6b6a9}
+#returnNotice p{margin:0}
+.calendarLink{display:inline-flex;align-items:center;border:1px solid #a5bfd5;border-radius:9px;padding:10px 12px;min-height:44px;color:#145889;text-decoration:none;background:white}
+.pickupTime{color:#175783;font-weight:600}
 #signaturePreview{width:100%;max-height:125px;object-fit:contain;border:1px solid #bccbdd}
 .viewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .viewGrid article{border:1px solid #cbdae7;border-radius:12px;padding:6px;text-align:center}
@@ -108,7 +138,6 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 #servicePanel p{margin:4px 0}
 #meterHint{margin:6px 0}
 #viewCount{font-weight:400;color:#52677e}
-@media(max-height:340px){#signDialog h2{display:none}#signDialog canvas{height:48dvh}}
 </style>
 </head>
 <body>
@@ -117,7 +146,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-TRIP-05｜車況紀錄與保養提醒
+    版本 KY-TRIP-06｜橫式簽名與取還車提醒
   </p>
 </header>
 
@@ -270,6 +299,10 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
   </section>
 
   <div id="dashboard" class="hidden">
+    <aside id="returnNotice" class="notice" hidden>
+      <p id="returnText" role="alert"></p>
+      <button type="button" id="goReturn">開始還車</button>
+    </aside>
     <section>
       <strong id="userLabel"></strong>
       <div class="row">
@@ -334,6 +367,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
     <div id="rentalSection" class="hidden">
       <section>
         <h2>本機預約</h2>
+        <p class="small">可提前 30 分鐘取車。使用中會於還車前 30 分鐘顯示站內提醒。</p>
         <form id="bookingForm">
           <label for="startTime">取車時間</label>
           <input id="startTime" type="datetime-local" required>
@@ -355,8 +389,8 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
       <section>
         <h2>我的本機租借紀錄</h2>
         <p class="small">
-          不同手機不會同步。本機資料不是安全隔離空間，
-          時段檢查也只限此瀏覽器。
+          關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認提醒設為 30 分鐘前。取消或提前還車後，請自行刪除行事曆事件。<br>
+          預約與時段檢查僅限此瀏覽器，不同手機不會同步。
         </p>
         <div id="records"></div>
       </section>
@@ -389,7 +423,7 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
     <input hidden type="file" accept="image/jpeg,image/png" id="albumPhoto">
     <h3>駕駛簽名</h3>
     <img id="signaturePreview" hidden alt="本次簽名">
-    <button type="button" id="openSignature">開啟簽名視窗</button>
+    <button type="button" id="openSignature">開啟全螢幕簽名</button>
     <label class="check small">
       <input id="tripConfirmed" type="checkbox" required>
       <span>我已確認照片、里程及車況。</span>
@@ -404,13 +438,15 @@ html:has(#signDialog[open]),body:has(#signDialog[open]),body:has(#signDialog[ope
 </dialog>
 
 <dialog id="signDialog" aria-labelledby="signTitle">
-  <h2 id="signTitle">請在框內簽名</h2>
+  <div id="signScreen"><div id="signBoard">
+  <h2 id="signTitle">駕駛簽名<small>請橫向握持手機，在白色區域簽名</small></h2>
   <canvas id="signature" width="1000" height="480" aria-label="手寫簽名區"></canvas>
   <div class="row">
     <button type="button" id="cancelSignature" class="secondary">取消</button>
     <button type="button" id="clearSignature" class="secondary">清除重簽</button>
     <button type="button" id="acceptSignature">確認簽名</button>
   </div>
+  </div></div>
 </dialog>
 <dialog id="detailDialog">
   <h2>本機租借詳細紀錄</h2>
@@ -1413,6 +1449,8 @@ $("adminList").onclick = async event => {
 /* ---------- 路由、登出與閒置 ---------- */
 function clearRentalView() {
   records = [];
+  clearCalendarURLs();
+  refreshReturnNotice();
   activeId = activeStage = null;
   $("bookingForm").reset();
   $("tripForm").reset();
@@ -1593,7 +1631,79 @@ async function loadRecords() {
   renderRecords();
 }
 
+const HALF_HOUR=30*60*1000;
+let returnTimer=0;
+function pickupError(record,now=Date.now()){
+  if(now<record.start-HALF_HOUR) return "尚未開放取車，最早可於 "+timeText(record.start-HALF_HOUR)+" 取車。";
+  if(now>=record.end) return "已超過預定還車時間，無法取車。";
+  if(records.some(other=>other.id!==record.id && (other.status==="using" || other.unsynced?.stage==="pickup")))
+    return "本機顯示車輛仍在使用中或取車資料待同步。";
+  return "";
+}
+function refreshReturnNotice(){
+  clearTimeout(returnTimer);
+  const notice=$("returnNotice");
+  const now=Date.now();
+  const trip=authUser && application?.status==="approved" && records.find(r=>
+    r.employee?.code===authUser.id && r.status==="using" && !r.unsynced && Number.isFinite(r.end));
+  if(!trip){
+    notice.hidden=true;
+    $("returnText").textContent="";
+    return;
+  }
+  const left=trip.end-now;
+  notice.hidden=left>HALF_HOUR;
+  if(!notice.hidden){
+    notice.classList.toggle("overdue",left<=0);
+    const label=left<=0 ? "已到還車時間" : "距離還車還有 "+Math.ceil(left/60000)+" 分鐘";
+    $("returnText").textContent="RGA-1223 · "+label+"。預定還車 "+timeText(trip.end)+"，請完成還車登記。";
+  }
+  if(left>0){
+    const wait=left>HALF_HOUR ? left-HALF_HOUR : (left%60000 || 60000);
+    returnTimer=setTimeout(refreshReturnNotice,Math.min(wait,2147483647));
+  }
+}
+$("goReturn").onclick=()=>{
+  if(busy) return;
+  const btn=$("records").querySelector('[data-action="return"]');
+  if(btn) btn.click();
+};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshReturnNotice();});
+window.addEventListener("pageshow",refreshReturnNotice);
+
+function calendarStamp(ms){
+  return new Date(ms).toISOString().replace(/[-:]/g,"").replace(/\.\d+Z$/,"Z");
+}
+function returnCalendar(item){
+  const uid=String(item.id).replace(/[^a-zA-Z0-9-]/g,"");
+  return [
+    "BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//KY//Vehicle Return//ZH-TW",
+    "CALSCALE:GREGORIAN","BEGIN:VEVENT","UID:ky-return-"+uid+"@ky-post.com",
+    "DTSTAMP:"+calendarStamp(item.createdAt),"DTSTART:"+calendarStamp(item.end),
+    "DTEND:"+calendarStamp(item.end+10*60000),
+    "SUMMARY:歸還公務車 RGA-1223","TRANSP:TRANSPARENT",
+    "DESCRIPTION:請完成還車拍照、里程登記及簽名。",
+    "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT30M",
+    "DESCRIPTION:公務車 RGA-1223 將於 30 分鐘後歸還",
+    "END:VALARM","END:VEVENT","END:VCALENDAR",""
+  ].join("\r\n");
+}
+const calendarURLs=[];
+function clearCalendarURLs(){
+  for(const url of calendarURLs) URL.revokeObjectURL(url);
+  calendarURLs.length=0;
+}
+function calendarLink(record){
+  const content=returnCalendar(record);
+  const file=new Blob([content],{type:"text/calendar;charset=utf-8"});
+  const url=URL.createObjectURL(file);
+  calendarURLs.push(url);
+  return `<a class="calendarLink" href="${escapeHtml(url)}" download="KY-return-${calendarStamp(record.end)}.ics">加入還車行事曆</a>`;
+}
+
 function renderRecords() {
+  clearCalendarURLs();
+  refreshReturnNotice();
   const own = authUser && application?.status === "approved" ? records.filter(
     item => item.employee?.code === authUser.id
   ) : [];
@@ -1628,6 +1738,7 @@ function renderRecords() {
       `;
     }
 
+    if(["booked","using"].includes(item.status) && item.end>Date.now() && item.unsynced?.stage!=="return") buttons+=calendarLink(item);
     return `
       <div class="card">
         <span class="badge">
@@ -1636,6 +1747,7 @@ function renderRecords() {
         <p>${escapeHtml(item.employee.name)}</p>
         <p>${escapeHtml(timeText(item.start))}<br>
           至 ${escapeHtml(timeText(item.end))}</p>
+        ${item.status==="booked" ? '<p class="pickupTime">最早取車 '+escapeHtml(timeText(item.start-HALF_HOUR))+'</p>' : ""}
         <p>用途：${escapeHtml(item.purpose)}</p>
         ${item.unsynced ? '<p class="bad">里程待同步，取還車尚未完成。</p>':""}
         <div class="row">${buttons}</div>
@@ -1707,7 +1819,7 @@ $("bookingForm").onsubmit = async event => {
 
     $("bookingForm").reset();
     await loadRecords();
-    notify("預約已存本機，尚未同步雲端。");
+    notify("預約已存本機。可在租借紀錄按「加入還車行事曆」設定提醒。");
   } catch (error) {
     notify(error.message);
   } finally {
@@ -1857,25 +1969,40 @@ $("tripPhoto").onchange = $("albumPhoto").onchange = async event => {
   finally { setBusy(false); }
 };
 function resetInk() {
-  if ($("signDialog").open) $("signDialog").close();
+  closeBoard();
   confirmedInk="";
   $("signaturePreview").removeAttribute("src");
   $("signaturePreview").hidden=true;
-  $("openSignature").textContent="開啟簽名視窗";
+  $("openSignature").textContent="開啟全螢幕簽名";
   clearSignature();
 }
+function portraitBoard(){
+  return window.matchMedia ? window.matchMedia("(orientation: portrait)").matches : innerHeight>innerWidth;
+}
 $("openSignature").onclick=()=>{
-  if (busy) return;
+  if (busy || $("signDialog").open) return;
   clearSignature();
   $("signDialog").showModal();
+  const host=$("signScreen");
+  if (document.fullscreenEnabled && host.requestFullscreen) {
+    try { host.requestFullscreen({navigationUI:"hide"}).catch(()=>{}); } catch {}
+  }
   const rect=canvas.getBoundingClientRect();
-  canvas.width=Math.round(rect.width*2);
-  canvas.height=Math.round(rect.height*2);
-  ctx.lineWidth=5;
+  const portrait=portraitBoard();
+  const scale=Math.min(3,Math.max(2,window.devicePixelRatio||1));
+  canvas.width=Math.max(1,Math.round((portrait?rect.height:rect.width)*scale));
+  canvas.height=Math.max(1,Math.round((portrait?rect.width:rect.height)*scale));
+  ctx.lineWidth=2.6*scale;
   ctx.lineCap=ctx.lineJoin="round";
   ctx.strokeStyle="#162c46";
 };
-$("cancelSignature").onclick=()=>$("signDialog").close();
+function closeBoard(){
+  if (document.fullscreenElement===$("signScreen")) document.exitFullscreen().catch(()=>{});
+  if ($("signDialog").open) $("signDialog").close();
+}
+$("cancelSignature").onclick=closeBoard;
+$("signDialog").addEventListener("cancel",event=>{event.preventDefault();closeBoard();});
+$("signScreen").addEventListener("touchmove",event=>event.preventDefault(),{passive:false});
 $("acceptSignature").onclick=()=>{
   if(!signed) return alert("請先在框內簽名。");
   confirmedInk=canvas.toDataURL("image/png");
@@ -1883,7 +2010,7 @@ $("acceptSignature").onclick=()=>{
   $("signaturePreview").hidden=false;
   $("openSignature").textContent="重新簽名";
   $("tripConfirmed").checked=false;
-  $("signDialog").close();
+  closeBoard();
 };
 $("signDialog").addEventListener("close",clearSignature);
 
@@ -1898,12 +2025,12 @@ $("clearSignature").onclick = () => {
 };
 
 function signaturePoint(event) {
-  const rect = canvas.getBoundingClientRect();
-
-  return {
-    x:(event.clientX - rect.left) * canvas.width / rect.width,
-    y:(event.clientY - rect.top) * canvas.height / rect.height
-  };
+  const rect=canvas.getBoundingClientRect();
+  const x=(event.clientX-rect.left)/rect.width;
+  const y=(event.clientY-rect.top)/rect.height;
+  return portraitBoard()
+    ? {x:y*canvas.width,y:(1-x)*canvas.height}
+    : {x:x*canvas.width,y:y*canvas.height};
 }
 
 canvas.onpointerdown = event => {
@@ -1980,7 +2107,7 @@ $("tripForm").onsubmit = async event => {
   if(missing.length) return alert("尚缺照片："+missing.join("、"));
   if(!$("intact").checked && !$("damaged").checked) return alert("請確認是否有車損。");
   if($("damaged").checked && (tripPhotos.length<6 || tripPhotos.length>11)) return alert("有車損請拍攝 1 至 6 張車損照。");
-  if (!confirmedInk) return alert("請開啟簽名視窗並確認簽名。");
+  if (!confirmedInk) return alert("請開啟全螢幕簽名並確認簽名。");
   if (!$("tripConfirmed").checked) return alert("請勾選確認。");
 
   setBusy(true);
@@ -2012,16 +2139,8 @@ $("tripForm").onsubmit = async event => {
     }
 
     if (activeStage === "pickup") {
-      if (!record.unsynced && (Date.now() < record.start ||
-          Date.now() >= record.end)) {
-        throw new Error("目前不在預約取車時段內。");
-      }
-
-      if (records.some(item =>
-        item.id !== record.id && item.status === "using"
-      )) {
-        throw new Error("本機顯示車輛仍在使用中。");
-      }
+      const reason=pickupError(record);
+      if (!record.unsynced && reason) throw new Error(reason);
     } else if (!record.pickup ||
         mileage < record.pickup.mileage) {
       throw new Error("還車里程不能小於取車里程。");
@@ -2061,7 +2180,7 @@ $("tripForm").onsubmit = async event => {
     tripPhotos = [];
     renderTripPhotos();
     resetInk();
-    notify("取還車完成。里程已同步，照片與簽名僅存於本機。");
+    notify(activeStage==="pickup" ? "取車完成。請在租借紀錄加入還車行事曆，以便關閉網頁後收到提醒。" : "還車完成。若已加入手機行事曆，可刪除該筆提醒。");
   } catch (error) {
     alert(error.message);
   } finally {
@@ -2152,6 +2271,8 @@ $("records").onclick = async event => {
       notify("本機預約已取消。");
     } else if (action === "pickup" &&
         record.status === "booked") {
+      const reason=pickupError(record);
+      if(reason) return alert(reason);
       await openTrip(record,"pickup");
     } else if (action === "return" &&
         record.status === "using") {
@@ -2211,7 +2332,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-TRIP-05 設定已載入；請登入確認後端權限。";
+      "KY-TRIP-06 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
