@@ -92,7 +92,7 @@ canvas{
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-ADMIN-02｜駕照預覽與管理員審核版
+    版本 KY-AUTH-03｜登入與權限路由
   </p>
 </header>
 
@@ -252,6 +252,12 @@ canvas{
         <button id="logout" type="button"
           class="secondary">登出</button>
       </div>
+      <nav class="row" aria-label="功能導覽">
+        <button type="button" data-route="dashboard">總覽</button>
+        <button type="button" data-route="account">我的申請</button>
+        <button type="button" data-route="rental" id="rentalNav" class="hidden">公務車租借</button>
+        <button type="button" data-route="admin" id="adminNav" class="hidden">管理員審核</button>
+      </nav>
     </section>
 
     <section id="ownSection">
@@ -417,6 +423,40 @@ let tripPhotos = [];
 let signed = false;
 let drawing = false;
 let lastActivity = Date.now();
+let authEpoch = 0;
+const PROTECTED_ROUTES = new Set(["dashboard","account","rental","admin"]);
+function readRoute() {
+  const route = location.hash.slice(1);
+  return PROTECTED_ROUTES.has(route) ? route : null;
+}
+let requestedRoute = readRoute() || "dashboard";
+function allowedRoute(route,user,status,admin) {
+  if (!user?.email_confirmed_at || !companyEmail(user.email || "")) return "login";
+  if (route === "admin" && (!admin || status === "disabled")) return "dashboard";
+  if (route === "rental" && status !== "approved") return "dashboard";
+  return PROTECTED_ROUTES.has(route) ? route : "dashboard";
+}
+function setRouteHash(route) {
+  history.replaceState(null,"",location.pathname + location.search + "#" + route);
+}
+function applyRoute() {
+  const route = allowedRoute(requestedRoute,authUser,application?.status,isAdmin);
+  if (route === "login" || !application) return false;
+  if (requestedRoute !== route) notify("目前帳號沒有該功能的存取權限。");
+  requestedRoute = route;
+  $("ownSection").classList.toggle("hidden",!(route === "dashboard" || route === "account"));
+  $("adminSection").classList.toggle("hidden",!isAdmin || !(route === "dashboard" || route === "admin"));
+  $("rentalSection").classList.toggle("hidden",application.status !== "approved" || !(route === "dashboard" || route === "rental"));
+  $("adminNav").classList.toggle("hidden",!isAdmin);
+  $("rentalNav").classList.toggle("hidden",application.status !== "approved");
+  document.querySelectorAll("[data-route]").forEach(button => {
+    button.classList.toggle("secondary",button.dataset.route !== route);
+    if (button.dataset.route === route) button.setAttribute("aria-current","page");
+    else button.removeAttribute("aria-current");
+  });
+  setRouteHash(route);
+  return true;
+}
 
 const canvas = $("signature");
 const ctx = canvas.getContext("2d");
@@ -488,6 +528,7 @@ function setBusy(value) {
 }
 
 function showPage(id) {
+  if (id === "dashboard" && !applyRoute()) id = "loginSection";
   [
     "loginSection",
     "registerSection",
@@ -675,7 +716,7 @@ $("openRegister").onclick = () => {
 $("backLogin").onclick = () => {
   if (busy) return;
   if (authUser) {
-    showPage("dashboard");
+    navigateRoute("account");
   } else {
     clearLicenseData();
     showPage("loginSection");
@@ -732,6 +773,7 @@ async function getApplication(uid) {
 }
 
 async function refreshAccount() {
+  const epoch = authEpoch;
   const {data,error} = await sb.auth.getUser();
   if (error) throw error;
 
@@ -743,8 +785,7 @@ async function refreshAccount() {
     throw new Error("只允許公司信箱。");
   }
 
-  authUser = data.user;
-  const ownRow = await getApplication(authUser.id);
+  const ownRow = await getApplication(data.user.id);
 
   const {data:adminResult,error:adminError} =
     await sb.rpc("ky_is_admin");
@@ -756,8 +797,10 @@ async function refreshAccount() {
     );
   }
 
-  isAdmin = adminResult === true;
+  if (epoch !== authEpoch) throw new Error("登入已失效，請重新登入。");
+  isAdmin = adminResult === true && ownRow?.status !== "disabled";
   if (!ownRow && !isAdmin) throw new Error("找不到申請資料，請管理員檢查註冊觸發器與讀取權限。");
+  authUser = data.user;
   application = ownRow || {email:authUser.email,status:"admin"};
   lastActivity = Date.now();
 
@@ -769,7 +812,7 @@ async function refreshAccount() {
       $("adminList").textContent = "清單載入失敗，請重新整理：" + error.message;
     }
   }
-  try { await loadRecords(); }
+  try { if (application?.status === "approved") await loadRecords(); }
   catch (error) { $("connectionStatus").textContent = "本機紀錄讀取失敗：" + error.message; }
 }
 
@@ -796,11 +839,8 @@ function renderDashboard() {
     "hidden",application.status !== "draft"
   );
 
-  $("adminSection").classList.toggle("hidden",!isAdmin);
-
-  $("rentalSection").classList.toggle(
-    "hidden",application.status !== "approved"
-  );
+  if (!isAdmin) $("adminList").replaceChildren();
+  if (application.status !== "approved") clearRentalView();
 
   $("ownPhotosButton").hidden = application.status === "admin" || application.status === "draft";
   $("ownPhotos").replaceChildren();
@@ -820,6 +860,7 @@ $("refreshAccount").onclick = async () => {
     await refreshAccount();
     notify("帳號狀態已更新。");
   } catch (error) {
+    clearProtectedState();
     notify(error.message);
   } finally {
     setBusy(false);
@@ -1041,10 +1082,7 @@ $("loginForm").onsubmit = async event => {
       : "登入成功，請查看我的申請狀態。");
   } catch (error) {
     try { await sb.auth.signOut(); } catch {}
-    authUser = null;
-    application = null;
-    isAdmin = false;
-    showPage("loginSection");
+    clearProtectedState();
     notify(error.message || "登入失敗。");
   } finally {
     $("loginPassword").value = "";
@@ -1056,6 +1094,7 @@ $("loginForm").onsubmit = async event => {
 /* ---------- 私有駕照預覽 ---------- */
 
 async function showLicenseImages(uid,container) {
+  const epoch = authEpoch;
   container.replaceChildren();
 
   const intro = document.createElement("p");
@@ -1079,6 +1118,7 @@ async function showLicenseImages(uid,container) {
     })
   );
 
+  if (epoch !== authEpoch || !authUser || (uid !== authUser.id && !isAdmin)) return;
   container.replaceChildren();
 
   results.forEach(({side,data,error,blob}) => {
@@ -1143,6 +1183,7 @@ $("ownPhotosButton").onclick = async () => {
 
   setBusy(true);
   try {
+    await requireVerified();
     await showLicenseImages(authUser.id,$("ownPhotos"));
   } catch (error) {
     notify(error.message);
@@ -1155,6 +1196,7 @@ $("ownPhotosButton").onclick = async () => {
 
 async function loadAdminApplications() {
   if (!isAdmin) return;
+  const epoch = authEpoch;
 
   const filter = $("adminFilter").value;
 
@@ -1169,6 +1211,7 @@ async function loadAdminApplications() {
 
   const {data,error} = await query;
   if (error) throw error;
+  if (epoch !== authEpoch || !isAdmin) return;
 
   if (!data.length) {
     $("adminList").innerHTML =
@@ -1223,6 +1266,7 @@ async function reloadAdminList() {
 
   setBusy(true);
   try {
+    await requireAdmin();
     await loadAdminApplications();
   } catch (error) {
     notify(error.message);
@@ -1247,6 +1291,7 @@ $("adminList").onclick = async event => {
   setBusy(true);
 
   try {
+    await requireAdmin();
     if (action === "photos") {
       await showLicenseImages(
         uid,card.querySelector("[data-license-container]")
@@ -1297,7 +1342,87 @@ $("adminList").onclick = async event => {
   }
 };
 
-/* ---------- 登出與閒置 ---------- */
+/* ---------- 路由、登出與閒置 ---------- */
+function clearRentalView() {
+  records = [];
+  activeId = activeStage = null;
+  $("bookingForm").reset();
+  $("tripForm").reset();
+  $("detailContent").replaceChildren();
+  $("records").replaceChildren();
+  if ($("tripDialog").open) $("tripDialog").close();
+  if ($("detailDialog").open) $("detailDialog").close();
+  tripPhotos = [];
+  renderTripPhotos();
+  clearSignature();
+}
+function clearProtectedState() {
+  authEpoch++;
+  authUser = application = null;
+  isAdmin = false;
+  $("dashboard").classList.add("hidden");
+  $("adminSection").classList.add("hidden");
+  $("rentalSection").classList.add("hidden");
+  $("userLabel").textContent = "";
+  $("loginPassword").value = "";
+  $("adminList").replaceChildren();
+  $("ownPhotos").replaceChildren();
+  $("ownInfo").replaceChildren();
+  clearLicenseData();
+  clearRentalView();
+  setRouteHash("login");
+  showPage("loginSection");
+}
+async function requireVerified() {
+  const {data,error} = await sb.auth.getUser();
+  if (error || !data.user || data.user.id !== authUser?.id ||
+      !data.user.email_confirmed_at || !companyEmail(data.user.email || "")) {
+    clearProtectedState();
+    throw new Error("登入失效，請重新登入。");
+  }
+  return data.user;
+}
+async function requireAdmin() {
+  await requireVerified();
+  const {data,error} = await sb.rpc("ky_is_admin");
+  if (error || data !== true) {
+    isAdmin = false;
+    $("adminList").replaceChildren();
+    applyRoute();
+    throw new Error("沒有管理員權限。");
+  }
+}
+async function navigateRoute(route) {
+  if (!PROTECTED_ROUTES.has(route)) return;
+  requestedRoute = route;
+  if (!authUser) {
+    showPage("loginSection");
+    if (readRoute()) setRouteHash("login");
+    notify("請先登入公司信箱。");
+    return;
+  }
+  if (busy) return;
+  $("dashboard").classList.add("hidden");
+  $("registerSection").classList.add("hidden");
+  setBusy(true);
+  try { await refreshAccount(); }
+  catch (error) { clearProtectedState(); notify(error.message); }
+  finally { setBusy(false); }
+}
+document.querySelectorAll("[data-route]").forEach(button => {
+  button.onclick = () => navigateRoute(button.dataset.route);
+});
+window.addEventListener("hashchange",() => {
+  const route = readRoute();
+  if (route) navigateRoute(route);
+  else if (authUser) applyRoute();
+});
+window.addEventListener("pageshow",event => {
+  if (event.persisted && authUser && !busy) navigateRoute(requestedRoute);
+});
+document.addEventListener("visibilitychange",() => {
+  if (!document.hidden && authUser && !busy && !$("dashboard").classList.contains("hidden") && !$("tripDialog").open && !$("detailDialog").open) navigateRoute(requestedRoute);
+});
 
 async function logout(message = "已登出。") {
   if (busy) return;
@@ -1311,30 +1436,10 @@ async function logout(message = "已登出。") {
   } catch (error) {
     logoutError = error;
   } finally {
-    authUser = null;
-    application = null;
-    isAdmin = false;
-
-    clearLicenseData();
+    clearProtectedState();
+    requestedRoute = "dashboard";
     $("loginForm").reset();
-    $("bookingForm").reset();
-    $("tripForm").reset();
-
-    $("adminList").replaceChildren();
-    $("ownPhotos").replaceChildren();
-    $("ownInfo").replaceChildren();
-    $("detailContent").replaceChildren();
-
-    if ($("tripDialog").open) $("tripDialog").close();
-    if ($("detailDialog").open) $("detailDialog").close();
-
-    tripPhotos = [];
-    renderTripPhotos();
-    clearSignature();
-
     resetToggle("toggleLogin",["loginPassword"]);
-    showPage("loginSection");
-    renderRecords();
 
     notify(logoutError
       ? "本頁登入資料已清除，但服務端登出未確認，請關閉頁面。"
@@ -1400,23 +1505,25 @@ function writeRecord(record) {
 }
 
 async function loadRecords() {
-  if (!db) {
+  const epoch = authEpoch;
+  if (!db || !authUser || application?.status !== "approved") {
     records = [];
     renderRecords();
     return;
   }
 
-  records = await requestResult(
+  const loaded = await requestResult(
     db.transaction("records","readonly")
       .objectStore("records").getAll()
   );
-
+  if (epoch !== authEpoch || !authUser || application?.status !== "approved") return;
+  records = loaded;
   records.sort((a,b) => b.createdAt - a.createdAt);
   renderRecords();
 }
 
 function renderRecords() {
-  const own = authUser ? records.filter(
+  const own = authUser && application?.status === "approved" ? records.filter(
     item => item.employee?.code === authUser.id
   ) : [];
 
@@ -1464,19 +1571,15 @@ function renderRecords() {
 }
 
 async function requireApproved() {
-  const {data,error} = await sb.auth.getUser();
-
-  if (error || !data.user ||
-      data.user.id !== authUser?.id) {
-    throw new Error("登入失效，請重新登入。");
-  }
-
-  const current = await getApplication(data.user.id);
-
+  const user = await requireVerified();
+  const current = await getApplication(user.id);
   if (current?.status !== "approved") {
+    application = current;
+    clearRentalView();
+    if (current) renderDashboard();
+    else clearProtectedState();
     throw new Error("帳號未核准，不能操作租借。");
   }
-
   application = current;
 }
 
@@ -1839,7 +1942,6 @@ async function initialize() {
 
   try {
     await openDatabase();
-    await loadRecords();
   } catch (error) {
     db = null;
     notify("本機租借資料庫無法開啟：" + error.message);
@@ -1870,8 +1972,14 @@ async function initialize() {
       }
     );
 
+    sb.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") {
+        if (authUser) clearProtectedState();
+        else authEpoch++;
+      }
+    });
     $("connectionStatus").textContent =
-      "KY-ADMIN-02 設定已載入；請登入確認後端權限。";
+      "KY-AUTH-03 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
@@ -1885,17 +1993,16 @@ async function initialize() {
     if (data.session?.user) {
       await refreshAccount();
       notify("信箱驗證已完成，請查看我的申請。");
+    } else if (readRoute()) {
+      setRouteHash("login");
+      notify("請先登入公司信箱。");
     }
   } catch (error) {
     if (sb) {
       try { await sb.auth.signOut(); } catch {}
     }
 
-    authUser = null;
-    application = null;
-    isAdmin = false;
-
-    showPage("loginSection");
+    clearProtectedState();
     $("connectionStatus").textContent = error.message;
     notify(error.message);
   } finally {
