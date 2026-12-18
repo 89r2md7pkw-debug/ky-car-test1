@@ -92,7 +92,7 @@ canvas{
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
   <p class="small" style="color:#dceaff">
-    版本 KY-ADMIN-01｜駕照預覽與管理員審核版
+    版本 KY-ADMIN-02｜駕照預覽與管理員審核版
   </p>
 </header>
 
@@ -138,7 +138,7 @@ canvas{
         </button>
       </div>
     </form>
-
+    <button type="button" id="resendLogin" class="secondary">重寄驗證信至上方信箱</button>
     <p id="connectionStatus" class="small">正在載入……</p>
     <p class="small">
       管理員使用自己的帳號登入，系統依後端權限顯示審核畫面。
@@ -187,6 +187,7 @@ canvas{
       </div>
 
       <!-- 正面與反面各只有一個欄位。 -->
+      <div id="licenseFields" hidden>
       <h3>駕照正反面</h3>
 
       <label for="licenseFront">駕照正面</label>
@@ -204,7 +205,7 @@ canvas{
         每面 1 張 JPEG／PNG，原始檔最大 10 MB。
         信箱驗證後才會上傳。
       </p>
-
+      </div>
       <div class="notice">
         <strong>資料處理說明：測試草稿</strong><br>
         姓名、信箱及電話用於帳號申請；
@@ -234,9 +235,9 @@ canvas{
     <p id="verifyEmail"></p>
     <p class="small">
       請開啟驗證信並點擊連結，再回到網站登入。
-      圖片目前尚未上傳。保持這個頁面開啟可以保留選取的圖片；
-      關閉或重新整理後需重新選取。
+      登入後請選擇駕照正反面並送審。
     </p>
+    <button type="button" id="resendVerify">重寄驗證信</button>
     <button id="verifyLogin" type="button">
       已驗證，前往登入
     </button>
@@ -270,7 +271,7 @@ canvas{
     <section id="adminSection" class="hidden">
       <h2>管理員｜帳號申請審核</h2>
       <p class="small">
-        查看駕照後再核准。图片連結有效 5 分鐘；
+        查看駕照後再核准。圖片連結有效 5 分鐘；
         過期時重新點「查看駕照」。
         只有等待審核的申請能核准或拒絕。
       </p>
@@ -407,8 +408,7 @@ let busy = false;
 let records = [];
 
 let pendingEmail = "";
-let savedFront = null;
-let savedBack = null;
+
 const previewUrls = {};
 
 let activeId = null;
@@ -447,6 +447,7 @@ function companyEmail(email) {
 function statusText(status) {
   return ({
     draft:"尚未送審",
+    admin:"管理員（無個人申請）",
     pending:"等待審核",
     approved:"已核准",
     rejected:"未核准",
@@ -615,8 +616,7 @@ function previewFile(inputId, previewId, fallback = null) {
 });
 
 function clearLicenseData() {
-  savedFront = null;
-  savedBack = null;
+
   pendingEmail = "";
 
   $("registerForm").reset();
@@ -636,7 +636,7 @@ function openRegistration(verified = false) {
 
   $("registerHelp").textContent = verified
     ? "信箱已驗證。請選擇或確認兩面駕照，再送出審核。"
-    : "請填寫資料及選擇兩面駕照。信箱驗證後再登入完成上傳。";
+    : "請先填寫帳號資料。信箱驗證後再登入上傳兩面駕照。";
 
   $("passwordFields").classList.toggle("hidden",verified);
   $("applicantEmail").disabled = verified;
@@ -653,19 +653,10 @@ function openRegistration(verified = false) {
     $("applicantPhone").value = application.phone || "";
   }
 
-  const same = verified &&
-    pendingEmail === (application?.email || "").toLowerCase();
-
-  $("licenseFront").required = !(same && savedFront);
-  $("licenseBack").required = !(same && savedBack);
-
-  previewFile(
-    "licenseFront","frontPreview",same ? savedFront : null
-  );
-
-  previewFile(
-    "licenseBack","backPreview",same ? savedBack : null
-  );
+  $("licenseFields").hidden = !verified;
+  for (const id of ["licenseFront","licenseBack"]) {
+    $(id).required = verified;
+  }
 
   $("registerButton").textContent = verified
     ? "上傳駕照並送出審核"
@@ -691,6 +682,31 @@ $("backLogin").onclick = () => {
   }
 };
 
+function mailMessage(error) {
+  if (error.status === 429) return "驗證信請求過於頻繁，請稍後再試。";
+  if (error.code === "email_address_not_authorized")
+    return "寄信服務尚未允許此收件人，請管理員檢查 SMTP 設定。";
+  return error.message || "請求失敗，請稍後重試。";
+}
+
+async function resendVerification(email) {
+  if (busy || !sb) return;
+  email = email.trim().toLowerCase();
+  if (!companyEmail(email)) return notify("請先輸入公司信箱。");
+  setBusy(true);
+  try {
+    const {error} = await sb.auth.resend({
+      type:"signup",email,options:{emailRedirectTo:SITE_URL}
+    });
+    if (error) throw error;
+    notify("已提出重寄請求。若帳號尚未驗證，請查看收件匣及垃圾郵件。");
+  } catch (error) {
+    notify(mailMessage(error));
+  } finally { setBusy(false); }
+}
+$("resendVerify").onclick = () => resendVerification(pendingEmail);
+$("resendLogin").onclick = () => resendVerification($("loginEmail").value);
+
 $("verifyLogin").onclick = () => {
   $("loginEmail").value = pendingEmail;
   $("loginPassword").value = "";
@@ -703,7 +719,7 @@ async function getApplication(uid) {
     .from(TABLE)
     .select("*")
     .eq("user_id",uid)
-    .single();
+    .maybeSingle();
 
   if (error) {
     throw new Error(
@@ -728,7 +744,7 @@ async function refreshAccount() {
   }
 
   authUser = data.user;
-  application = await getApplication(authUser.id);
+  const ownRow = await getApplication(authUser.id);
 
   const {data:adminResult,error:adminError} =
     await sb.rpc("ky_is_admin");
@@ -741,12 +757,20 @@ async function refreshAccount() {
   }
 
   isAdmin = adminResult === true;
+  if (!ownRow && !isAdmin) throw new Error("找不到申請資料，請管理員檢查註冊觸發器與讀取權限。");
+  application = ownRow || {email:authUser.email,status:"admin"};
   lastActivity = Date.now();
 
   renderDashboard();
-  await loadRecords();
-
-  if (isAdmin) await loadAdminApplications();
+  $("adminList").replaceChildren();
+  if (isAdmin) {
+    try { await loadAdminApplications(); }
+    catch (error) {
+      $("adminList").textContent = "清單載入失敗，請重新整理：" + error.message;
+    }
+  }
+  try { await loadRecords(); }
+  catch (error) { $("connectionStatus").textContent = "本機紀錄讀取失敗：" + error.message; }
 }
 
 function renderDashboard() {
@@ -778,6 +802,7 @@ function renderDashboard() {
     "hidden",application.status !== "approved"
   );
 
+  $("ownPhotosButton").hidden = application.status === "admin" || application.status === "draft";
   $("ownPhotos").replaceChildren();
   showPage("dashboard");
 }
@@ -888,11 +913,6 @@ $("registerForm").onsubmit = async event => {
         throw new Error("兩次密碼不一致。");
       }
 
-      const front = $("licenseFront").files[0];
-      const back = $("licenseBack").files[0];
-
-      await compressImage(front);
-      await compressImage(back);
 
       const {data,error} = await sb.auth.signUp({
         email,
@@ -914,8 +934,7 @@ $("registerForm").onsubmit = async event => {
       }
 
       pendingEmail = email;
-      savedFront = front;
-      savedBack = back;
+
 
       $("verifyEmail").textContent = "申請信箱：" + email;
       showPage("verifySection");
@@ -938,18 +957,12 @@ $("registerForm").onsubmit = async event => {
 
     const latest = await getApplication(data.user.id);
 
-    if (latest.status !== "draft") {
+    if (latest?.status !== "draft") {
       throw new Error("申請已不是草稿，不能再次送審。");
     }
 
-    const same =
-      pendingEmail === latest.email.toLowerCase();
-
-    const front = $("licenseFront").files[0] ||
-      (same ? savedFront : null);
-    const back = $("licenseBack").files[0] ||
-      (same ? savedBack : null);
-
+    const front = $("licenseFront").files[0];
+    const back = $("licenseBack").files[0];
     const frontBlob = await imageBlob(front);
     const backBlob = await imageBlob(back);
 
@@ -987,7 +1000,7 @@ $("registerForm").onsubmit = async event => {
 
     notify("駕照正反面已上傳，申請已送出等待審核。");
   } catch (error) {
-    notify(error.message || "申請未完成。");
+    notify(mailMessage(error));
   } finally {
     $("applicantPassword").value = "";
     $("confirmPassword").value = "";
@@ -1047,22 +1060,28 @@ async function showLicenseImages(uid,container) {
 
   const intro = document.createElement("p");
   intro.className = "small";
-  intro.textContent = "正在取得私有圖片連結……";
+  intro.textContent = "正在讀取私有圖片……";
   container.append(intro);
 
   const results = await Promise.all(
     ["front","back"].map(async side => {
-      const {data,error} = await sb.storage
-        .from(BUCKET)
-        .createSignedUrl(uid + "/" + side + ".jpg",300);
-
-      return {side,data,error};
+      const path = uid + "/" + side + ".jpg";
+      const bucket = sb.storage.from(BUCKET);
+      try {
+        const {data,error} = await bucket.download(path);
+        if (!error && data?.size && data.type.split(";")[0] === "image/jpeg")
+          return {side,blob:data};
+      } catch { /* 改用短效簽名連結 */ }
+      try {
+        const {data,error} = await bucket.createSignedUrl(path,300);
+        return {side,data,error};
+      } catch (error) { return {side,error}; }
     })
   );
 
   container.replaceChildren();
 
-  results.forEach(({side,data,error}) => {
+  results.forEach(({side,data,error,blob}) => {
     const figure = document.createElement("figure");
     const caption = document.createElement("figcaption");
 
@@ -1071,7 +1090,7 @@ async function showLicenseImages(uid,container) {
 
     figure.append(caption);
 
-    if (error || !data?.signedUrl) {
+    if (!blob && (error || !data?.signedUrl)) {
       const text = document.createElement("p");
       text.className = "small";
       text.textContent =
@@ -1092,6 +1111,16 @@ async function showLicenseImages(uid,container) {
         image.replaceWith(text);
       };
 
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const release = () => URL.revokeObjectURL(url);
+        image.addEventListener("load",release,{once:true});
+        image.addEventListener("error",release,{once:true});
+        image.src = url;
+        figure.append(image);
+        container.append(figure);
+        return;
+      }
       image.src = data.signedUrl;
       figure.append(image);
 
@@ -1248,7 +1277,15 @@ $("adminList").onclick = async event => {
 
     if (error) throw error;
 
-    await refreshAccount();
+    try {
+      const updated = await getApplication(uid);
+      if (updated?.status !== action) throw new Error("狀態尚未更新");
+    } catch (error) {
+      notify("審核請求已送出，無法確認結果。請重新整理清單：" + error.message);
+      return;
+    }
+    try { await loadAdminApplications(); }
+    catch { card.remove(); notify("已完成審核，請重新整理清單。"); return; }
 
     notify(action === "approved"
       ? "帳號已核准。申請人重新整理帳號狀態或重新登入即可查看。"
@@ -1436,7 +1473,7 @@ async function requireApproved() {
 
   const current = await getApplication(data.user.id);
 
-  if (current.status !== "approved") {
+  if (current?.status !== "approved") {
     throw new Error("帳號未核准，不能操作租借。");
   }
 
@@ -1834,7 +1871,7 @@ async function initialize() {
     );
 
     $("connectionStatus").textContent =
-      "KY-ADMIN-01 設定已載入；請登入確認後端權限。";
+      "KY-ADMIN-02 設定已載入；請登入確認後端權限。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
