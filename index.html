@@ -1783,7 +1783,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=15";
+    $("consoleFrame").src="./admin.html?v=18";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
@@ -2269,7 +2269,8 @@ setInterval(()=>{
   if(isAdmin && !document.hidden && !busy && !$("adminSection").classList.contains("hidden")) refreshService();
 },60000);
 function mileageFloor(){
-  let min=vehicleKm ?? 0;
+  if(Number.isInteger(vehicleKm))return vehicleKm;
+  let min=0;
   for(const r of records){
     for(const km of [r.pickup?.mileage,r.returned?.mileage]){
       if(Number.isInteger(km)) min=Math.max(min,km);
