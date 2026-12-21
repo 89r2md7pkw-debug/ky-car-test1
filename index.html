@@ -976,7 +976,7 @@ $("resetSend").onsubmit=async e=>{
  recoveryEmail=email;resetUntil=Date.now()+60000;try{localStorage.setItem("kyResetUntil",String(resetUntil));}catch{}$("resetCode").value="";
  resetStep(1,"如果帳號可重設密碼，驗證碼將寄到 "+email+"。請使用最新一封信，勿轉傳。");
  $("resetCode").focus();
- }catch(err){$("resetMsg").textContent=err.status===429?"寄送過於頻繁，請稍後再試。":"目前無法寄出驗證碼，請稍後重試。";}
+ }catch(err){$("resetMsg").textContent=err.status===429?"本次未寄出，系統已達寄信上限。請洽 Ray #187。":"目前無法寄出驗證碼，請稍後重試。";}
  finally{setBusy(false);}
 };
 $("resetCheck").onsubmit=async e=>{
@@ -1043,7 +1043,7 @@ function mailNotice(message) {
 function mailMessage(error) {
   if (error.status === 429 || error.code === "over_email_send_rate_limit") {
     startMailWait();
-    return "Supabase 已限制寄信頻率。請先查看收件匣與垃圾郵件，勿連續重試。按鈕恢復後，服務仍可能限流。";
+    return "本次未寄出。系統已達寄信上限，60 秒倒數結束後仍可能受限。請勿連續重試，請洽 Ray #187。";
   }
   if (error.code === "email_address_invalid") return "信箱未通過驗證，請確認公司信箱拼字及格式。";
   if (error.code === "email_not_confirmed") return "請輸入信中驗證碼或點擊驗證連結。已註冊但未收到信時，可按重寄驗證信。";
