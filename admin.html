@@ -401,9 +401,14 @@ function openItem(id){
    if(!p.verified&&p.verificationMail&&isOwner()){
      const mail=p.verificationMail,receipt=mail.last;
      info+="\n\n驗證信追蹤（最近 30 天）";
-     if(mail.waiting)info+="\n目前仍在排程或重試中。";
-     if(receipt)info+="\n最近一次寄信服務接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\n寄信請求編號　"+receipt.request:"");
-     else info+="\n尚無新版寄信回執。";
+     info+="\n"+mailSummary(mail);
+     const f=mail.failure;
+     if(f){
+       const reason=({HTTP429:"Microsoft 暫時限制寄送頻率",HTTP401:"授權失效，請重新連結 Microsoft 365",HTTP403:"請確認公司授權及 Mail.Send 權限",AUTH:"無法取得 Microsoft 365 授權",NETWORK:"連線或回應逾時，送達狀態不明",FORMAT:"郵件資料格式異常"})[f.reason]||f.reason;
+       info+="\n最近一次異常　"+time(f.at)+" · 第 "+f.tries+" 次嘗試 · "+reason;
+     }
+     if(receipt)info+="\n最近一次 Microsoft 365 接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\n寄信請求編號　"+receipt.request:"");
+     else info+="\n尚無寄信回執。";
    }
    if(p.status==="pending"&&p.email.toLowerCase()!==me.toLowerCase()){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
    if(p.status==="rejected"&&!p.admin)actions=button("reopen","退回補件");
@@ -511,7 +516,7 @@ async function perform(op){
    const result=await service(op,data);
    if(rev!==revision)return;
    if(!result.ok)throw new Error("未確認結果，請重新整理。");
-   closeDetail();tell(({editPerson:"已修改姓名及電話。",deletePerson:"已刪除使用者。",resendPerson:"已提出重寄要求，請使用最新一封信。"})[op]);
+   closeDetail();tell(({editPerson:"已修改姓名及電話。",deletePerson:"已刪除使用者。",resendPerson:"已提出重寄要求。請更新後查看寄信紀錄，並使用最新一封信。"})[op]);
    await refresh();return;
  }
  if(op==="photos")return photos();
@@ -599,14 +604,25 @@ const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
 const isOwner=()=>me.toLowerCase()==="ray.ho@ky-post.com";
 function canConfirm(p){return isOwner()&&p&&!p.admin&&!p.verified&&p.status!=="disabled"&&/@ky-post\.com$/i.test(p.email);}
 $("unverifiedList").onclick=e=>{
+ const view=e.target.closest("button[data-mailview]");
+ if(view&&!locked&&db&&canConfirm(person(view.dataset.mailview))){go("people");openItem(view.dataset.mailview);return;}
  const b=e.target.closest("button[data-confirm]");
  if(!b||locked||!db||!canConfirm(person(b.dataset.confirm)))return;
  go("people");openItem(b.dataset.confirm);run(()=>perform("startConfirm"));
 };
+function mailSummary(mail){
+ if(!mail)return "尚無寄信紀錄";
+ const failure=mail.failure,receipt=mail.last;
+ const latestFailed=failure&&(!receipt||Date.parse(failure.at)>Date.parse(receipt.accepted));
+ if(mail.waiting)return "等待寄送或重試"+(mail.next&&Date.parse(mail.next)>Date.now()?" · 預計 "+time(mail.next)+" 後處理":"");
+ if(latestFailed)return "未確認寄出 · 已停止重試，請檢查後重寄";
+ if(receipt)return "Microsoft 365 已接受，尚未確認送達 · "+time(receipt.accepted);
+ return "近 30 天無寄信回執";
+}
 function renderRoles(){
  const waiting=isOwner()?db.people.filter(canConfirm):[];
  $("unverifiedPanel").hidden=!waiting.length;
- $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button></article>').join("");
+ $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><p>'+esc(mailSummary(p.verificationMail))+'</p><button class="light" data-mailview="'+esc(p.id)+'">寄信紀錄與重寄</button> <button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button></article>').join("");
  const owner=isOwner();
  $("photoSetup").hidden=$("rolesPanel").hidden=$("integrations").hidden=!owner;
  if(!owner)return;
@@ -709,7 +725,7 @@ async function officeStatus(){
  if(!me)return;
  $("pairSteps").hidden=!!info.relayOn;$("pairDisable").hidden=!info.relayOn;
  $("relayStatus").textContent=info.relayOn?"目前使用 "+info.relayHost+" → OneDrive":"目前使用 Supabase → OneDrive。完成驗證才會切換。";
- $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+(info.resendOn?"Resend":"Microsoft 365")+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
+ $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+"Microsoft 365"+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
  $("moveOld").hidden=!info.connected||!info.legacy;
 }
 $("integrations").ontoggle=()=>{if($("integrations").open)run(officeStatus)};
