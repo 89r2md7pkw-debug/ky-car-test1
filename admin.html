@@ -61,12 +61,12 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <label for="roleCandidate">已驗證的公司帳號</label><select id="roleCandidate" style="width:100%"></select>
 <button type="button" id="grantRole">加入普通管理員</button>
 <hr><h3>新增使用者</h3>
-<p>邀請信會請本人驗證信箱並設定密碼。驗證後，請從上方清單選取需要管理權的人員。</p>
+<p>建立後，系統會寄出專屬連結，請本人開啟信件並建立登入密碼。驗證後，請從上方清單選取需要管理權的人員。</p>
 <form id="invitePersonForm">
 <label for="invName">姓名</label><input id="invName" required maxlength="40">
 <label for="invPhone">聯絡電話</label><input id="invPhone" required maxlength="24" type="tel">
 <label for="invEmail">公司信箱</label><input id="invEmail" required type="email" placeholder="name@ky-post.com">
-<button type="submit">建立帳號並寄出邀請</button>
+<button type="submit">建立帳號並寄出密碼設定信</button>
 </form><p id="roleFeedback" role="status"></p></details>
 <details hidden id="integrations" class="box" style="margin-top:14px">
 <summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
@@ -360,7 +360,7 @@ function openItem(id){
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
    if(p.admin&&isOwner()&&p.email.toLowerCase()!==me.toLowerCase())actions+=button("modify","修改資料","light");
    if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
-     actions+=button("modify","修改資料","light")+(!p.verified?button("resendPerson","重寄驗證信","light"):"")+button("remove","刪除使用者","danger");
+     actions+=button("modify","修改資料","light")+(!p.verified?button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
    }
    if(p.status!=="draft")actions=button("photos","查看駕照","light")+actions;
  }else{
@@ -395,7 +395,7 @@ async function perform(op){
      if($("removeEmail").value.trim().toLowerCase()!==p.email.toLowerCase())throw new Error("信箱不符，未刪除。");
      if(!confirm("確定永久刪除 "+p.email+" 的帳號及申請資料？"))return;
    }
-   if(op==="resendPerson"&&!confirm("重寄驗證連結和驗證碼給 "+p.email+"？"))return;
+   if(op==="resendPerson"&&!confirm("重寄帳號邀請或驗證信給 "+p.email+"？"))return;
    const result=await service(op,data);
    if(rev!==revision)return;
    if(!result.ok)throw new Error("未確認結果，請重新整理。");
@@ -488,7 +488,7 @@ async function roleRequest(op,data,message){
  if(rev!==revision||!me)return;
  if(!result.ok)throw new Error("請重新查詢結果。");
  if(op==="invitePerson")$("invitePersonForm").reset();
- $("roleFeedback").textContent=verbs[op]+"完成。"+(op==="invitePerson"?"請收件人開啟邀請信設定密碼。":"");
+ $("roleFeedback").textContent=verbs[op]+"完成。"+(op==="invitePerson"?"已排程寄送建立密碼信件，請收件人開啟最新連結。"+(result.logPending?"操作紀錄未寫入，請重新整理。":""):"");
  await refresh();
  }catch(e){$("roleFeedback").textContent=e.message;throw e;}
 }
