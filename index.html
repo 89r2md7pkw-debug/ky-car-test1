@@ -332,6 +332,15 @@ body:has(#consoleDialog[open]){overflow:hidden}
     </aside>
     <section>
       <strong id="userLabel"></strong>
+      <details id="passwordSetup" style="margin:12px 0">
+       <summary style="cursor:pointer;color:#145987;font-weight:bold">設定或修改登入密碼</summary>
+       <form id="setLoginPassword">
+        <p>請設定 10 至 128 字元，包含英文大小寫與數字。請勿與他人共用密碼。</p>
+        <label for="newPass">新密碼</label><input id="newPass" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        <label for="newPassAgain">確認新密碼</label><input id="newPassAgain" type="password" autocomplete="new-password" required maxlength="128">
+        <button type="submit">儲存密碼</button><p role="status" id="passStatus"></p>
+       </form>
+      </details>
       <div class="row">
         <button id="refreshAccount" type="button"
           class="secondary">重新整理帳號狀態</button>
@@ -1604,6 +1613,7 @@ function clearRentalView() {
   resetInk();
 }
 function clearProtectedState() {
+  $("passwordSetup").open=false;$("setLoginPassword").reset();$("passStatus").textContent="";
   authEpoch++;
   closeConsole();
   vehicleKm=reminder=null;
@@ -1669,7 +1679,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=09";
+    $("consoleFrame").src="./admin.html?v=14";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
@@ -2659,7 +2669,22 @@ $("records").onclick = async event => {
 
 /* ---------- 初始化 ---------- */
 
+$("setLoginPassword").onsubmit=async e=>{
+ e.preventDefault();if(busy||!authUser)return;
+ const password=$("newPass").value,out=$("passStatus");
+ if(password.length<10||password.length>128||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)){out.textContent="請確認密碼長度、大小寫與數字。";return;}
+ if(password!==$("newPassAgain").value){out.textContent="兩次密碼不一致。";return;}
+ setBusy(true);
+ try{
+   const {error}=await sb.auth.updateUser({password});
+   if(error)throw error;
+   $("setLoginPassword").reset();$("passwordSetup").open=false;out.textContent="";
+   notify("登入密碼已設定。下次可用公司信箱與新密碼登入。");
+ }catch{out.textContent="密碼未更新，請使用符合規則且不同於舊密碼的新密碼，或重新登入後再試。";}
+ finally{setBusy(false);}
+};
 async function initialize() {
+  const invited=new URLSearchParams(location.hash.slice(1)).get("type")==="invite";
   setBusy(true);
 
   try {
@@ -2714,7 +2739,9 @@ async function initialize() {
 
     if (data.session?.user) {
       await refreshAccount();
-      notify("信箱驗證已完成。");
+      if(invited||data.session.user.invited_at&&!data.session.user.last_sign_in_at){
+        $("passwordSetup").open=true;notify("歡迎加入，請先設定下次登入使用的密碼。");
+      }else notify("信箱驗證已完成。");
     } else if (readRoute()) {
       setRouteHash("login");
       notify("請先登入公司信箱。");
