@@ -53,7 +53,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <button id="submit">登入管理後台</button></form>
 <section id="workspace" hidden>
 <div class="row between"><small id="identity"></small><div class="row"><button id="refresh" class="light">重新整理</button><button id="logout" class="light">登出</button></div></div>
-<section class="box" id="unverifiedPanel" hidden style="margin-top:14px;border-top:4px solid #08736c"><h2>待確認信箱</h2><p>僅最高管理員可操作。核實本人身分後即可免寄驗證信，用車資格仍需送審。</p><div id="unverifiedList"></div></section>
+<section class="box" id="unverifiedPanel" hidden style="margin-top:14px;border-top:4px solid #08736c"><h2>待確認信箱</h2><p>管理員可重寄驗證信。僅最高管理員能核實身分後直接確認信箱。</p><p id="resendFeedback" role="status"></p><div id="unverifiedList"></div></section>
 <details id="rolesPanel" class="box" hidden style="margin-top:14px;border-top:4px solid #08736c">
 <summary style="font-weight:750;cursor:pointer">管理員設定與新增使用者</summary>
 <p>普通管理員可以審核申請、查看駕照、管理預約和保養。用車資格仍須另行審核。</p>
@@ -189,7 +189,7 @@ function closeDetail(){
 }
 function clear(){
  $("usageTable").replaceChildren();$("monthTotals").textContent="";$("reportPanel").hidden=true;
- $("unverifiedPanel").hidden=true;$("unverifiedList").replaceChildren();$("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
+ $("resendFeedback").textContent="";resendUntil.clear();$("unverifiedPanel").hidden=true;$("unverifiedList").replaceChildren();$("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
  $("photoSetup").hidden=true;$("photoSetup").open=false;clearPair();$("pairUrl").value="";$("pairResult").textContent="";$("relayStatus").textContent="";$("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
@@ -415,8 +415,9 @@ function openItem(id){
    if(p.status==="approved"&&!p.admin)actions=button("suspend","暫停用車","danger");
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
    if(p.admin&&isOwner()&&p.email.toLowerCase()!==me.toLowerCase())actions+=button("modify","修改資料","light");
+   if(canResend(p))actions+=button("resendPerson","重寄驗證信","good");
    if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
-     actions+=button("modify","修改資料","light")+(!p.verified?(canConfirm(p)?button("startConfirm","直接確認信箱","good"):"")+button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
+     actions+=button("modify","修改資料","light")+(canConfirm(p)?button("startConfirm","直接確認信箱","good"):"")+button("remove","刪除使用者","danger");
    }
    if(p.status!=="draft")actions=button("photos","查看駕照","light")+actions;
  }else{
@@ -470,7 +471,39 @@ function initialPass(key){
  if(v!==$(key+"2").value)throw Error("兩次密碼不一致。");
  return v;
 }
+const resendUntil=new Map();
+function updateResendButtons(){
+ for(const b of document.querySelectorAll('[data-resend],[data-op="resendPerson"]')){
+   const id=b.dataset.resend||selected?.id;
+   const secs=Math.ceil(((resendUntil.get(id)||0)-Date.now())/1000);
+   b.disabled=secs>0;b.textContent=secs>0?"重寄驗證信（"+secs+" 秒）":"重寄驗證信";
+ }
+}
+setInterval(updateResendButtons,1000);
+async function resendAccount(p){
+ if(!canResend(p)||(resendUntil.get(p.id)||0)>Date.now())return;
+ if(!confirm("重寄驗證信至 "+p.email+"？請使用最新一封的驗證碼。"))return;
+ const actor=me;
+ const feedback=$("resendFeedback");
+ feedback.textContent="正在要求重寄…";
+ try{
+   const result=await service("resendPerson",{id:p.id,email:p.email,status:p.status});
+   if(!actor||me!==actor)return;
+   if(!result.ok)throw Error("請重新整理後確認寄信紀錄。");
+   resendUntil.set(p.id,Date.now()+60000);
+   if($("detail").open&&selected?.id===p.id)closeDetail();
+   const msg=p.email+" "+(result.accepted?"已由 Microsoft 365 接受，尚未確認送達。":"已排入寄信佇列，請使用最新一封驗證碼。");
+   feedback.textContent=msg;tell(msg);updateResendButtons();
+   setTimeout(()=>{if(me===actor&&!locked&&!$("detail").open&&db)run(()=>refresh());},4500);
+ }catch(err){
+   if(me!==actor)return;
+   const match=err.message.match(/請等待 (\d+) 秒/);
+   if(match)resendUntil.set(p.id,Date.now()+Number(match[1])*1000);
+   feedback.textContent=err.message;updateResendButtons();throw err;
+ }
+}
 async function perform(op){
+ if(op==="resendPerson"&&tab==="people")return resendAccount(selected);
  if(op==="startConfirm"||op==="manualConfirm"){
    const p=selected,rev=revision;
    if(tab!=="people"||!canConfirm(p))return;
@@ -494,7 +527,7 @@ async function perform(op){
    await refresh();return;
  }
  if(op==="startEdit")return startBookingEdit();
- if(["modify","remove","backPerson","editPerson","deletePerson","resendPerson"].includes(op)){
+ if(["modify","remove","backPerson","editPerson","deletePerson"].includes(op)){
    const p=selected,rev=revision;
    if(!p||tab!=="people"||!isOwner()||(p.admin&&(!["modify","editPerson","backPerson"].includes(op)||p.email.toLowerCase()===me.toLowerCase())))return;
    $("dialogError").textContent="";
@@ -512,11 +545,11 @@ async function perform(op){
      if($("removeEmail").value.trim().toLowerCase()!==p.email.toLowerCase())throw new Error("信箱不符，未刪除。");
      if(!confirm("確定永久刪除 "+p.email+" 的帳號及申請資料？"))return;
    }
-   if(op==="resendPerson"&&!confirm("重寄帳號邀請或驗證信給 "+p.email+"？"))return;
+
    const result=await service(op,data);
    if(rev!==revision)return;
    if(!result.ok)throw new Error("未確認結果，請重新整理。");
-   closeDetail();tell(({editPerson:"已修改姓名及電話。",deletePerson:"已刪除使用者。",resendPerson:"已提出重寄要求。請更新後查看寄信紀錄，並使用最新一封信。"})[op]);
+   closeDetail();tell(({editPerson:"已修改姓名及電話。",deletePerson:"已刪除使用者。"})[op]);
    await refresh();return;
  }
  if(op==="photos")return photos();
@@ -602,10 +635,13 @@ async function office(op,data={},blob=null){
 
 const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
 const isOwner=()=>me.toLowerCase()==="ray.ho@ky-post.com";
-function canConfirm(p){return isOwner()&&p&&!p.admin&&!p.verified&&p.status!=="disabled"&&/@ky-post\.com$/i.test(p.email);}
+function canConfirm(p){return isOwner()&&canResend(p);}
+function canResend(p){return !!me&&p&&!p.admin&&!p.verified&&p.status!=="disabled"&&/@ky-post\.com$/i.test(p.email);}
 $("unverifiedList").onclick=e=>{
+ const resend=e.target.closest("button[data-resend]");
+ if(resend&&!locked&&db){run(()=>resendAccount(person(resend.dataset.resend)));return;}
  const view=e.target.closest("button[data-mailview]");
- if(view&&!locked&&db&&canConfirm(person(view.dataset.mailview))){go("people");openItem(view.dataset.mailview);return;}
+ if(view&&!locked&&db&&canResend(person(view.dataset.mailview))){go("people");openItem(view.dataset.mailview);return;}
  const b=e.target.closest("button[data-confirm]");
  if(!b||locked||!db||!canConfirm(person(b.dataset.confirm)))return;
  go("people");openItem(b.dataset.confirm);run(()=>perform("startConfirm"));
@@ -620,9 +656,10 @@ function mailSummary(mail){
  return "近 30 天無寄信回執";
 }
 function renderRoles(){
- const waiting=isOwner()?db.people.filter(canConfirm):[];
+ const waiting=db.people.filter(canResend);
  $("unverifiedPanel").hidden=!waiting.length;
- $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><p>'+esc(mailSummary(p.verificationMail))+'</p><button class="light" data-mailview="'+esc(p.id)+'">寄信紀錄與重寄</button> <button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button></article>').join("");
+ $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><p>'+(p.verificationMail?esc(mailSummary(p.verificationMail)):"尚未驗證")+'</p><button type="button" data-resend="'+esc(p.id)+'">重寄驗證信</button> '+(isOwner()?'<button class="light" data-mailview="'+esc(p.id)+'">寄信紀錄</button> <button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button>':'')+'</article>').join("");
+ updateResendButtons();
  const owner=isOwner();
  $("photoSetup").hidden=$("rolesPanel").hidden=$("integrations").hidden=!owner;
  if(!owner)return;
