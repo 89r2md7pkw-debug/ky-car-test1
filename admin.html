@@ -53,6 +53,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <button id="submit">登入管理後台</button></form>
 <section id="workspace" hidden>
 <div class="row between"><small id="identity"></small><div class="row"><button id="refresh" class="light">重新整理</button><button id="logout" class="light">登出</button></div></div>
+<section class="box" id="unverifiedPanel" hidden style="margin-top:14px;border-top:4px solid #08736c"><h2>待確認信箱</h2><p>僅最高管理員可操作。核實本人身分後即可免寄驗證信，用車資格仍需送審。</p><div id="unverifiedList"></div></section>
 <details id="rolesPanel" class="box" hidden style="margin-top:14px;border-top:4px solid #08736c">
 <summary style="font-weight:750;cursor:pointer">管理員設定與新增使用者</summary>
 <p>普通管理員可以審核申請、查看駕照、管理預約和保養。用車資格仍須另行審核。</p>
@@ -111,7 +112,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 </main>
 <dialog id="detail" aria-labelledby="title"><div class="row between"><h2 id="title"></h2><button id="close" class="light">關閉</button></div>
 <div id="info"></div><div id="photos"></div>
-<div id="confirmFields" hidden><p>請透過公司管道核實信箱持有人。手動確認不會寄信或核准用車。</p><label for="confirmMail">重新輸入完整公司信箱</label><input type="email" id="confirmMail" autocomplete="off"><div id="confirmPassFields" hidden><p>初始密碼須為 10 至 128 字元，含英文大小寫及數字。請私下交付並提醒本人登入後修改。</p><label for="confirmPass">初始密碼</label><input id="confirmPass" type="password" autocomplete="new-password"><label for="confirmPass2">再次輸入初始密碼</label><input id="confirmPass2" type="password" autocomplete="new-password"></div></div><div id="personFields" hidden>
+<div id="confirmFields" hidden><p>請透過公司管道核實信箱持有人。手動確認不會寄信或核准用車。</p><label for="confirmMail">即將確認的公司信箱</label><input type="email" id="confirmMail" readonly><div id="confirmPassFields" hidden><p>初始密碼須為 10 至 128 字元，含英文大小寫及數字。請私下交付並提醒本人登入後修改。</p><label for="confirmPass">初始密碼</label><input id="confirmPass" type="password" autocomplete="new-password"><label for="confirmPass2">再次輸入初始密碼</label><input id="confirmPass2" type="password" autocomplete="new-password"></div></div><div id="personFields" hidden>
 <label for="personName">姓名</label><input id="personName" maxlength="60" autocomplete="off">
 <label for="personPhone">電話</label><input id="personPhone" type="tel" maxlength="24" autocomplete="off">
 <small>登入信箱和驗證狀態維持不變。</small></div>
@@ -168,7 +169,7 @@ function closeDetail(){
 }
 function clear(){
  $("usageTable").replaceChildren();$("monthTotals").textContent="";$("reportPanel").hidden=true;
- $("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
+ $("unverifiedPanel").hidden=true;$("unverifiedList").replaceChildren();$("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
  $("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
@@ -381,7 +382,7 @@ function openItem(id){
      const mail=p.verificationMail,receipt=mail.last;
      info+="\n\n驗證信追蹤（最近 30 天）";
      if(mail.waiting)info+="\n目前仍在排程或重試中。";
-     if(receipt)info+="\n最近一次 Microsoft 接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\nMicrosoft 請求編號　"+receipt.request:"");
+     if(receipt)info+="\n最近一次寄信服務接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\n寄信請求編號　"+receipt.request:"");
      else info+="\n尚無新版寄信回執。";
    }
    if(p.status==="pending"&&p.email.toLowerCase()!==me.toLowerCase()){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
@@ -390,7 +391,7 @@ function openItem(id){
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
    if(p.admin&&isOwner()&&p.email.toLowerCase()!==me.toLowerCase())actions+=button("modify","修改資料","light");
    if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
-     actions+=button("modify","修改資料","light")+(!p.verified?button("startConfirm","手動確認信箱","good")+button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
+     actions+=button("modify","修改資料","light")+(!p.verified?(canConfirm(p)?button("startConfirm","直接確認信箱","good"):"")+button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
    }
    if(p.status!=="draft")actions=button("photos","查看駕照","light")+actions;
  }else{
@@ -447,12 +448,14 @@ function initialPass(key){
 async function perform(op){
  if(op==="startConfirm"||op==="manualConfirm"){
    const p=selected,rev=revision;
-   if(!p||tab!=="people"||!isOwner()||p.admin||p.verified)return;
+   if(tab!=="people"||!canConfirm(p))return;
    $("dialogError").textContent="";
    if(op==="startConfirm"){
      $("notes").hidden=true;$("confirmFields").hidden=false;$("confirmPassFields").hidden=!p.needsPassword;
      $("commands").innerHTML=button("backPerson","返回","light")+button("manualConfirm","確認已核對信箱","good");
-     $("confirmMail").focus();return;
+     $("confirmMail").value=p.email;
+     if(p.needsPassword)$("confirmPass").focus();else $("commands").querySelector('[data-op="manualConfirm"]').focus();
+     return;
    }
    const email=$("confirmMail").value.trim().toLowerCase();
    if(!email||email!==p.email.toLowerCase())throw Error("輸入的信箱與帳號不符。");
@@ -540,10 +543,25 @@ setInterval(checkIdle,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkIdle();});
 window.addEventListener("pagehide",()=>{if(me)clear();});
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+let photoRoute=null;
+async function photoTransport(token,op,path,blob){
+ if(!photoRoute)photoRoute=office("photoRoute").then(r=>r.url||"").catch(()=>"");
+ const url=await photoRoute;
+ if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/.test(url))return null;
+ const endpoint=new URL(url);
+ endpoint.searchParams.set("op",op);endpoint.searchParams.set("path",path);
+ try{
+   const res=await fetch(endpoint,{method:"POST",redirect:"error",credentials:"omit",headers:{Authorization:"Bearer "+token,"Content-Type":blob?"image/jpeg":"application/json"},body:blob||"{}",cache:"no-store",signal:AbortSignal.timeout(60000)});
+   if(res.ok&&op==="photo"&&res.headers.get("content-type")==="image/jpeg")return {data:await res.blob()};
+   if(res.ok&&op==="upload"&&(await res.json()).ok)return {ok:true};
+ }catch{}
+ return null;
+}
 async function office(op,data={},blob=null){
  const client=sdk;
  const token=(await client.auth.getSession()).data.session?.access_token;
  if(!token)throw new Error("請重新登入");
+ if(op==="upload"||op==="photo"){const result=await photoTransport(token,op,data.path,blob);if(result)return result;}
  const u=new URL(SUPABASE_URL+"/functions/v1/ky-office");
  u.searchParams.set("op",op);
  if(blob)u.searchParams.set("path",data.path);
@@ -557,7 +575,16 @@ async function office(op,data={},blob=null){
 
 const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
 const isOwner=()=>me.toLowerCase()==="ray.ho@ky-post.com";
+function canConfirm(p){return isOwner()&&p&&!p.admin&&!p.verified&&p.status!=="disabled"&&/@ky-post\.com$/i.test(p.email);}
+$("unverifiedList").onclick=e=>{
+ const b=e.target.closest("button[data-confirm]");
+ if(!b||locked||!db||!canConfirm(person(b.dataset.confirm)))return;
+ go("people");openItem(b.dataset.confirm);run(()=>perform("startConfirm"));
+};
 function renderRoles(){
+ const waiting=isOwner()?db.people.filter(canConfirm):[];
+ $("unverifiedPanel").hidden=!waiting.length;
+ $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button></article>').join("");
  const owner=isOwner();
  $("rolesPanel").hidden=$("integrations").hidden=!owner;
  if(!owner)return;
@@ -616,7 +643,7 @@ $("roleList").onclick=e=>{
 async function officeStatus(){
  const info=await service("status");
  if(!me)return;
- $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
+ $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+(info.resendOn?"Resend":"Microsoft 365")+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
  $("moveOld").hidden=!info.connected||!info.legacy;
 }
 $("integrations").ontoggle=()=>{if($("integrations").open)run(officeStatus)};
