@@ -1,3 +1,9 @@
+async function photoProof(secret,url,nonce){
+ const enc=new TextEncoder();
+ const k=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const result=await crypto.subtle.sign("HMAC",k,enc.encode("KY-photo-connect-v1|"+url+"|"+nonce));
+ return Array.from(new Uint8Array(result),b=>b.toString(16).padStart(2,"0")).join("");
+}
 const origin="https://89r2md7pkw-debug.github.io";
 const backend="https://ixhdwijfaoyzluyyaczw.supabase.co/functions/v1/ky-office?op=relay";
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
@@ -12,6 +18,13 @@ async function transfer(url,opts={}){
 }
 export default {
  async fetch(req,env){
+  const route=new URL(req.url);
+  if(route.pathname==="/ky-connect"&&req.method==="POST"){
+    const nonce=req.headers.get("x-ky-challenge");
+    if(!/^[a-f0-9-]{36}$/.test(nonce||"")||!(env.KY_PHOTO_SECRET?.length>=32))return reply({},403);
+    return reply({proof:await photoProof(env.KY_PHOTO_SECRET,route.origin,nonce)});
+  }
+  if(req.method==="GET"&&route.pathname==="/")return new Response("KY 公務車照片服務已部署。請複製本頁網址，回到管理後台的「Cloudflare 照片設定」驗證連線。",{headers:{"content-type":"text/plain;charset=utf-8","cache-control":"no-store"}});
   if(req.headers.get("Origin")!==origin)return reply({},403);
   if(req.method==="OPTIONS")return new Response(null,{headers});
   const auth=req.headers.get("authorization");
