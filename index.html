@@ -1783,7 +1783,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=18";
+    $("consoleFrame").src="./admin.html?v=20";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
@@ -2281,7 +2281,8 @@ function mileageFloor(){
 function updateFloor(){
   const min=mileageFloor();
   $("mileage").min=min;
-  $("meterHint").textContent="RGA-1223 · 本次里程不得低於 "+min.toLocaleString("zh-TW")+" 公里";
+  const corrected=activeStage==="return"&&records.find(r=>r.id===activeId)?.pickup?.mileage>min;
+  $("meterHint").textContent=(corrected?"管理員已更正車輛里程。":"RGA-1223 · ")+"本次里程不得低於 "+min.toLocaleString("zh-TW")+" 公里";
   $("mileage").oninput();
 }
 $("mileage").oninput=()=>{
@@ -2679,7 +2680,7 @@ $("tripForm").onsubmit = async event => {
       const reason=pickupError(record);
       if (!record.unsynced && reason) throw new Error(reason);
     } else if (!record.pickup ||
-        mileage < record.pickup.mileage) {
+        (!Number.isInteger(vehicleKm) && mileage < record.pickup.mileage)) {
       throw new Error("還車里程不能小於取車里程。");
     }
     if(mileage<mileageFloor()) throw new Error("里程不得低於 "+mileageFloor()+" 公里。");
