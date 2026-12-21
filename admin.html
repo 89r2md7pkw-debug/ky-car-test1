@@ -374,6 +374,13 @@ function openItem(id){
  }else if(tab==="people"){
    const p=person(id);selected=p;title=name(p.id)+" · "+state[p.status];
    info=[p.email,p.phone||"未留電話",p.verified?"信箱已驗證":"信箱未驗證","申請　"+time(p.created),"送審　"+time(p.sent),"審核　"+time(p.reviewed),"上次備註　"+(p.note||"無")].join("\n");
+   if(!p.verified&&p.verificationMail&&isOwner()){
+     const mail=p.verificationMail,receipt=mail.last;
+     info+="\n\n驗證信追蹤（最近 30 天）";
+     if(mail.waiting)info+="\n目前仍在排程或重試中。";
+     if(receipt)info+="\n最近一次 Microsoft 接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\nMicrosoft 請求編號　"+receipt.request:"");
+     else info+="\n尚無新版寄信回執。";
+   }
    if(p.status==="pending"&&p.email.toLowerCase()!==me.toLowerCase()){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
    if(p.status==="rejected"&&!p.admin)actions=button("reopen","退回補件");
    if(p.status==="approved"&&!p.admin)actions=button("suspend","暫停用車","danger");
