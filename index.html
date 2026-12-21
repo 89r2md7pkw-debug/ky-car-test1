@@ -173,16 +173,11 @@ body:has(#consoleDialog[open]){overflow:hidden}
 <header>
   <h1>KY 公務車</h1>
   <p>Toyota Cross｜RGA-1223</p>
-  <p class="small" style="color:#dceaff">
-    版本 KY-FINAL-11｜最終測試版
-  </p>
+
 </header>
 
 <main>
-  <div class="notice">
-    <strong>最終測試版 · RGA-1223</strong><br>
-    帳號與預約由 Supabase 管理。照片同步到公司 OneDrive 前，請勿清除原裝置資料。簽名保留於原裝置。
-  </div>
+
 
   <div id="message" class="hidden"
     role="status" aria-live="polite"></div>
@@ -273,6 +268,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
       <label for="licenseFront">駕照正面</label>
       <input id="licenseFront" type="file"
         accept="image/jpeg,image/png" required>
+      <p id="licenseCheck" role="status" aria-live="polite" class="small">選取正面後會在本機辨識文字。</p>
       <div id="frontPreview" class="photos"></div>
 
       <label for="licenseBack">駕照反面</label>
@@ -287,7 +283,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
       </p>
       </div>
       <div class="notice">
-        <strong>資料處理說明（最終測試版）</strong><br>
+        <strong>資料處理說明</strong><br>
         姓名、信箱及電話用於帳號申請；
         駕照用於資格審核，需先連結公司 OneDrive，限本人與授權管理員查看。<br>
         正式啟用前須確認保存期限、資料地區、權限、
@@ -312,7 +308,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <section id="verifySection" class="hidden">
     <h2>確認公司信箱</h2>
     <p id="verifyEmail"></p>
-    <p>已驗證過這個信箱？重複註冊或重寄都不會收到新驗證碼。請使用原密碼登入，並在「我的申請」查看審核進度。</p>
+    <p>已驗證過這個信箱？重複註冊或重寄都不會收到新驗證碼。請使用原密碼登入，查看帳號狀態。</p>
     <button id="existingLogin" class="secondary" type="button">用原帳號登入</button>
     <p class="small">
       請輸入最新一封信中的驗證碼，或直接點擊信中連結。兩種方式擇一即可。
@@ -571,7 +567,8 @@ function readRoute() {
 let requestedRoute = readRoute() || "dashboard";
 function allowedRoute(route,user,status,admin) {
   if (!user?.email_confirmed_at || !companyEmail(user.email || "")) return "login";
-  if (route === "admin" && (!admin || status === "disabled")) return "dashboard";
+  if(!admin||status==="disabled")return status==="approved"?"rental":"account";
+  if(route==="account"&&status==="approved")return "rental";
   if (route === "rental" && status !== "approved") return "dashboard";
   return PROTECTED_ROUTES.has(route) ? route : "dashboard";
 }
@@ -581,9 +578,9 @@ function setRouteHash(route) {
 function applyRoute() {
   const route = allowedRoute(requestedRoute,authUser,application?.status,isAdmin);
   if (route === "login" || !application) return false;
-  if (requestedRoute !== route) notify("目前帳號沒有該功能的存取權限。");
+  if (requestedRoute !== route && requestedRoute==="admin") notify("目前帳號沒有該功能的存取權限。");
   requestedRoute = route;
-  $("ownSection").classList.toggle("hidden",!(route === "dashboard" || route === "account"));
+  $("ownSection").classList.toggle("hidden",application.status==="approved" || !(route === "dashboard" || route === "account"));
   $("adminSection").classList.toggle("hidden",!isAdmin || !(route === "dashboard" || route === "admin"));
   $("rentalSection").classList.toggle("hidden",application.status !== "approved" || !(route === "dashboard" || route === "rental"));
   $("adminNav").classList.toggle("hidden",!isAdmin);
@@ -591,6 +588,8 @@ function applyRoute() {
   if(!isAdmin && $("consoleDialog").open)closeConsole();
   $("rentalNav").classList.toggle("hidden",application.status !== "approved");
   document.querySelectorAll("[data-route]").forEach(button => {
+    if(button.dataset.route==="dashboard")button.classList.toggle("hidden",!isAdmin);
+    if(button.dataset.route==="account")button.classList.toggle("hidden",application.status==="approved");
     button.classList.toggle("secondary",button.dataset.route !== route);
     if (button.dataset.route === route) button.setAttribute("aria-current","page");
     else button.removeAttribute("aria-current");
@@ -789,7 +788,9 @@ function previewFile(inputId, previewId, fallback = null) {
   $(inputId).onchange = () => {
     try {
       const file = $(inputId).files[0];
+      if(inputId==="licenseFront")resetScan();
       if (file) validateImage(file);
+      if(inputId==="licenseFront"&&file)scanFront(file);
       previewFile(inputId,previewId);
     } catch (error) {
       $(inputId).value = "";
@@ -799,7 +800,50 @@ function previewFile(inputId, previewId, fallback = null) {
   };
 });
 
+const scanLabels={
+ match:"正面文字符合臺灣交通部汽車駕照樣式。真偽及效期仍由管理員審核。",
+ motorbike:"看起來是機車駕照。請改拍汽車駕照正面，或送人工複核。",
+ partial:"只辨識到部分駕照文字。請確認照片完整、沒有反光，或送人工複核。",
+ unclear:"未辨識出交通部汽車駕照。請讓駕照正面橫向填滿畫面，四角入鏡，或送人工複核。",
+ failed:"此裝置暫時無法辨識。可重新選取照片或直接送人工複核。"
+};
+let scanFile=null,scanResult="",cancelScan=null;
+function resetScan(){
+ if(cancelScan)cancelScan();
+ scanFile=null;scanResult="";
+ $("licenseCheck").textContent="選取正面後會在本機辨識文字，首次使用需下載繁體中文模型。";
+}
+function scanFront(file){
+ resetScan();if(!file)return;
+ scanFile=file;
+ const frame=document.createElement("iframe");
+ frame.hidden=true;frame.title="駕照文字辨識";frame.setAttribute("sandbox","allow-scripts");
+ frame.referrerPolicy="no-referrer";
+ $("licenseCheck").textContent="正在本機辨識駕照正面，可先選取反面照片…";
+ const timeout=setTimeout(()=>finish("failed"),45000);
+ function finish(key){
+   if(cancelScan!==finish)return;
+   cancelScan=null;clearTimeout(timeout);window.removeEventListener("message",receive);frame.remove();
+   if(!key)return;
+   scanResult=key;$("licenseCheck").textContent=scanLabels[key];
+ }
+ async function receive(e){
+   if(e.source!==frame.contentWindow||e.origin!=="null"||typeof e.data!=="string")return;
+   if(e.data==="ready"){
+     try{
+       const bytes=await (await imageBlob(file)).arrayBuffer();
+       if(cancelScan===finish)frame.contentWindow.postMessage(bytes,"*",[bytes]);
+     }catch{finish("failed");}
+   }else if(Object.hasOwn(scanLabels,e.data))finish(e.data);
+ }
+ cancelScan=finish;
+ window.addEventListener("message",receive);
+ frame.src="./license-check.html?v=13";
+ document.body.append(frame);
+}
+
 function clearLicenseData() {
+  resetScan();
 
   pendingEmail = "";
 
@@ -929,7 +973,7 @@ $("codeForm").onsubmit=async event=>{
     verified=true;
     $("signupCode").value="";
     await refreshAccount();
-    notify("公司信箱已驗證。請至「我的申請」確認駕照送審狀態。");
+    notify("公司信箱已驗證。請確認用車資格。");
   }catch{
     notify(verified?"信箱已驗證，請重新整理以讀取帳號。":"無法連線驗證，請稍後再試。");
   }finally{setBusy(false);}
@@ -1211,8 +1255,15 @@ $("registerForm").onsubmit = async event => {
 
     const front = $("licenseFront").files[0];
     const back = $("licenseBack").files[0];
+    if(!front||!back)throw new Error("請選取駕照正反面。");
+    if(scanFile!==front)scanFront(front);
+    if(scanResult!=="match"){
+      const tip=scanLabels[scanResult]||"文字仍在辨識中，您可以取消並稍候。";
+      if(!confirm(tip+"\n確認這是本人的汽車駕照，並送交管理員人工複核？"))return;
+    }
     const frontBlob = await imageBlob(front);
     const backBlob = await imageBlob(back);
+    if(front!==$("licenseFront").files[0]||back!==$("licenseBack").files[0])throw new Error("照片已變更，請確認後再送出。");
 
     for (const [side,blob] of [
       ["front",frontBlob],
@@ -1274,7 +1325,7 @@ $("loginForm").onsubmit = async event => {
 
     notify(isAdmin
       ? "管理員登入成功，可查看駕照及審核申請。"
-      : "登入成功，請查看我的申請狀態。");
+      : application.status==="approved"?"登入成功，請選擇用車時段。":"登入成功，請查看申請狀態。");
   } catch (error) {
     try { await sb.auth.signOut(); } catch {}
     clearProtectedState();
@@ -2650,7 +2701,7 @@ async function initialize() {
       }
     });
     $("connectionStatus").textContent =
-      "KY-FINAL-11 設定已載入；請登入確認後端權限。";
+      "請使用公司信箱登入。";
 
     const {data,error} = await sb.auth.getSession();
     if (error) throw error;
@@ -2663,7 +2714,7 @@ async function initialize() {
 
     if (data.session?.user) {
       await refreshAccount();
-      notify("信箱驗證已完成，請查看我的申請。");
+      notify("信箱驗證已完成。");
     } else if (readRoute()) {
       setRouteHash("login");
       notify("請先登入公司信箱。");
