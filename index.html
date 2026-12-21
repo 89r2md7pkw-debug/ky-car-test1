@@ -251,7 +251,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
         maxlength="254" autocomplete="username"
         placeholder="xxxx@ky-post.com" required>
 
-      <div id="signupOptions"><p class="small">已收到申請驗證碼？填好公司信箱後直接輸入，無需重新申請。</p><label for="inlineOtp">信箱驗證碼</label><input id="inlineOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" maxlength="12"><div class="row">
+      <div id="signupOptions"><p class="small">收到申請或管理員邀請驗證碼？只需填寫公司信箱與驗證碼，不必重新申請。</p><label for="inlineOtp">信箱驗證碼</label><input id="inlineOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" maxlength="12"><div class="row">
 <button type="button" id="openCode">確認驗證碼</button>
 <button type="button" id="resendLogin" class="secondary">重寄驗證信</button></div></div>
       <label for="applicantPhone">聯絡電話</label>
@@ -335,7 +335,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
     <p>已驗證過這個信箱？重複註冊或重寄都不會收到新驗證碼。請使用原密碼登入，查看帳號狀態。</p>
     <button id="existingLogin" class="secondary" type="button">用原帳號登入</button>
     <p class="small">
-      請輸入最新一封信中的驗證碼，或直接點擊信中連結。兩種方式擇一即可。
+      請輸入最新一封信中的驗證碼。若信件附有連結，也可點選連結。
       登入後請選擇駕照正反面並送審。
     </p>
 
@@ -1086,7 +1086,11 @@ $("codeForm").onsubmit=async event=>{
     verified=true;
     $("signupCode").value="";
     await refreshAccount();
-    notify("公司信箱已驗證。請確認用車資格。");
+    if(data.user?.invited_at||data.session.user?.invited_at){
+      $("passwordSetup").open=true;
+      notify("邀請已驗證，請先設定登入密碼，再繼續申請。");
+      $("passwordSetup").scrollIntoView?.({block:"center"});
+    }else notify("公司信箱已驗證。請確認用車資格。");
   }catch{
     notify(verified?"信箱已驗證，請重新整理以讀取帳號。":"無法連線驗證，請稍後再試。");
   }finally{setBusy(false);}
