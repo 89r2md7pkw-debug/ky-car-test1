@@ -71,6 +71,26 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <div id="manualFields" hidden><p>初始密碼須為 10 至 128 字元，含英文大小寫及數字。請私下交付並提醒本人登入後修改。</p><label for="manualPass">初始密碼</label><input id="manualPass" type="password" autocomplete="new-password"><label for="manualPass2">再次輸入初始密碼</label><input id="manualPass2" type="password" autocomplete="new-password"></div>
 <button type="submit" id="createSubmit">建立帳號並寄出密碼設定信</button>
 </form><p id="roleFeedback" role="status"></p></details>
+<details hidden class="box" id="photoSetup" style="margin-top:14px;border-top:4px solid #08736c">
+<summary style="cursor:pointer;font-weight:750">Cloudflare 照片設定</summary>
+<p id="relayStatus" role="status">正在查詢照片路徑…</p>
+<div id="pairSteps" hidden>
+<p>照片仍存入公司 OneDrive。請只使用公司授權的 Cloudflare 帳號，部署時選擇自己的私人程式庫。</p>
+<button id="pairStart" type="button">1　取得配對碼</button>
+<div id="pairCode" hidden>
+<p>請在一小時內完成配對。這是 Worker 的長期密鑰，只能貼到 Cloudflare 的 KY_PHOTO_SECRET，請勿轉傳或截圖。</p>
+<input id="pairValue" aria-label="照片服務配對碼" type="password" readonly autocomplete="off">
+<button id="pairCopy" type="button" class="light">複製配對碼</button>
+</div>
+<p><a id="pairDeploy" href="https://deploy.workers.cloudflare.com/?url=https://github.com/89r2md7pkw-debug/ky-car-test1/tree/main/cloudflare" target="_blank" rel="noopener noreferrer">2　前往 Cloudflare 部署照片服務 ↗</a></p>
+<p>授權 GitHub 後，將配對碼填入 KY_PHOTO_SECRET，按 Deploy。若未出現欄位，請在 Worker 的 Settings → Variables and Secrets 新增同名 Secret 後重新部署。</p>
+<label for="pairUrl">3　貼上剛部署的 Worker 網址</label>
+<input type="url" autocomplete="off" id="pairUrl" placeholder="https://ky-car-photos.帳號.workers.dev">
+<button id="pairFinish" class="good" type="button">驗證並啟用照片轉傳</button>
+</div>
+<button id="pairDisable" class="light" type="button" hidden>停用 Cloudflare，恢復原路徑</button>
+<p id="pairResult" role="status"></p>
+</details>
 <details hidden id="integrations" class="box" style="margin-top:14px">
 <summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
 <p id="officeStatus" role="status" style="margin:12px 0">查詢中…</p>
@@ -170,7 +190,7 @@ function closeDetail(){
 function clear(){
  $("usageTable").replaceChildren();$("monthTotals").textContent="";$("reportPanel").hidden=true;
  $("unverifiedPanel").hidden=true;$("unverifiedList").replaceChildren();$("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
- $("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
+ $("photoSetup").hidden=true;$("photoSetup").open=false;clearPair();$("pairUrl").value="";$("pairResult").textContent="";$("relayStatus").textContent="";$("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
  $("search").value="";$("pw").value="";$("workspace").hidden=true;$("login").hidden=!!bridge;
@@ -588,7 +608,7 @@ function renderRoles(){
  $("unverifiedPanel").hidden=!waiting.length;
  $("unverifiedList").innerHTML=waiting.map(p=>'<article><strong>'+esc(p.name||"未填姓名")+'</strong><p>'+esc(p.email)+'</p><button class="good" data-confirm="'+esc(p.id)+'">直接確認信箱</button></article>').join("");
  const owner=isOwner();
- $("rolesPanel").hidden=$("integrations").hidden=!owner;
+ $("photoSetup").hidden=$("rolesPanel").hidden=$("integrations").hidden=!owner;
  if(!owner)return;
  const selectedId=$("roleCandidate").value;
  $("roleList").innerHTML=db.people.filter(p=>p.admin).map(p=>{
@@ -642,9 +662,53 @@ $("roleList").onclick=e=>{
  if(b.dataset.editrole){go("people");openItem(p.id);run(()=>perform("modify"));return;}
  run(()=>roleRequest("revokeAdmin",{id:p.id,email:p.email},"移除 "+p.email+" 的管理權？保留帳號及原用車資格。"));
 };
+function clearPair(){$("pairValue").value="";$("pairCode").hidden=true;}
+function pairAction(fn){
+ return run(async()=>{
+  if(!isOwner())return;
+  const account=me;
+  $("pairResult").textContent="處理中…";
+  try{await fn(account);}catch(e){if(me===account)$("pairResult").textContent=e.message;}
+ });
+}
+$("photoSetup").ontoggle=()=>{
+ if(!$("photoSetup").open){clearPair();return;}
+ if(isOwner())officeStatus().catch(e=>$("relayStatus").textContent=e.message);
+};
+$("pairStart").onclick=()=>pairAction(async account=>{
+ const res=await service("pairStart");
+ if(account!==me||!$("photoSetup").open)return;
+ if(!res.secret)throw Error("暫時無法取得配對碼。");
+ $("pairValue").value=res.secret;$("pairCode").hidden=false;$("pairResult").textContent="配對碼已就緒。";
+});
+$("pairCopy").onclick=async()=>{
+ if(!isOwner()||!$("pairValue").value)return;
+ try{await navigator.clipboard.writeText($("pairValue").value);$("pairResult").textContent="已複製。請貼至 Cloudflare Secret 欄位。";}
+ catch{$("pairValue").focus();$("pairValue").select();$("pairResult").textContent="請長按配對碼並選取複製。";}
+};
+$("pairFinish").onclick=()=>{
+ const url=$("pairUrl").value.trim();
+ if(!url||!confirm("確認這是你剛部署且由公司管理的服務？啟用後，駕照及用車照片會經由 "+url+" 轉傳至 OneDrive。"))return;
+ pairAction(async account=>{
+  const res=await service("pairFinish",{url});
+  if(me!==account)return;
+  if(!res.ok)throw Error("請重新查詢連線。");
+  clearPair();skipRelayUntil=0;$("pairResult").textContent="配對成功。請重新整理租車頁，再用測試帳號確認照片可上傳和讀取。";await officeStatus();
+ });
+};
+$("pairDisable").onclick=()=>{
+ if(!confirm("停用照片轉傳並恢復原有路徑？OneDrive 檔案將保留。"))return;
+ pairAction(async account=>{
+  await service("pairDisable");
+  if(account!==me)return;
+  clearPair();$("pairUrl").value="";$("pairResult").textContent="已停用，請重新整理租車頁。";await officeStatus();
+ });
+};
 async function officeStatus(){
  const info=await service("status");
  if(!me)return;
+ $("pairSteps").hidden=!!info.relayOn;$("pairDisable").hidden=!info.relayOn;
+ $("relayStatus").textContent=info.relayOn?"目前使用 "+info.relayHost+" → OneDrive":"目前使用 Supabase → OneDrive。完成驗證才會切換。";
  $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+(info.resendOn?"Resend":"Microsoft 365")+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
  $("moveOld").hidden=!info.connected||!info.legacy;
 }
