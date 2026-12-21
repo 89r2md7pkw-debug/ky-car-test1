@@ -1787,7 +1787,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=25";
+    $("consoleFrame").src="./admin.html?v=26";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
