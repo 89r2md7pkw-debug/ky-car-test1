@@ -9,9 +9,9 @@
 
 ## 照片轉存公司 OneDrive
 
-1. 在 [Cloudflare Workers](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 選擇建立 Worker，從 GitHub 匯入 `89r2md7pkw-debug/ky-car-test1`。若已有同名 Worker，先確認用途，避免覆蓋既有服務。
-2. 設定名稱 `ky-car-photos`、分支 `main`、Root directory 填 `cloudflare`，建置命令留空，部署命令 `npx wrangler deploy`。限受信任的管理員可修改正式部署的程式碼。
-3. 以密碼管理器產生一組獨立的 48 位隨機英數字。在 Worker 的 Settings → Variables and Secrets 新增 Secret，名稱為 `KY_PHOTO_SECRET`，填入該值並部署。勿使用寄信金鑰或公司密碼。
-4. 在上述 Supabase Secrets 同樣設定 `KY_PHOTO_SECRET`，再新增 `KY_PHOTO_URL`，填入剛部署且由公司控制的完整 HTTPS workers.dev 網址，不含路徑或參數。不要將任何密鑰貼入聊天、GitHub、截圖或一般前端設定。
-5. 重新整理[管理後台](https://89r2md7pkw-debug.github.io/ky-car-test1/admin.html?v=24)，從一次性設定重新查詢。顯示的路徑只代表設定已載入。以測試帳號傳一張無個資的測試圖片，確認 Worker 請求成功、OneDrive 內容正確、後台可讀回。若 Worker 失敗，前端會重試既有 Supabase 轉傳路徑，僅看上傳成功不足以判定 Cloudflare 已啟用。
-6. 需要停用時移除 Supabase 的 `KY_PHOTO_URL`，重新載入網頁。不要刪除 OneDrive 檔案、資料庫紀錄或 Microsoft 365 授權。
+1. 用最高管理員帳號登入[管理後台](https://89r2md7pkw-debug.github.io/ky-car-test1/admin.html?v=25)，展開「Cloudflare 照片設定」。取得並複製配對碼。一小時內重新取得會使用同一組。這是 Worker 專用密鑰，不能貼到聊天或 GitHub。
+2. 點選「前往 Cloudflare 部署照片服務」，使用公司授權的帳號在 Cloudflare 建立 Worker。若要建立儲存庫副本，建議設為私人。只需授權此專案。把配對碼貼到 Secret 欄位 `KY_PHOTO_SECRET` 再部署。若未出現該欄位，在 Worker 的 Settings → Variables and Secrets 新增同名 Secret 後再部署。
+3. 如果無法用按鈕部署，從 Cloudflare Workers 匯入 GitHub 的 `89r2md7pkw-debug/ky-car-test1`，名稱填 `ky-car-photos`，分支 `main`，Root directory 填 `cloudflare`，建置命令留空，部署命令 `npx wrangler deploy`。設定上述 Secret。
+4. 將該 Worker 的 HTTPS workers.dev 網址貼回後台並按「驗證並啟用照片轉傳」。請確認網址確實由公司控制。驗證通過才會將連線設定存入 Supabase Vault。逾時請重新取得代碼並更新 Worker Secret。
+5. 重新整理租車頁，用測試帳號和無個資的測試圖片核對 Worker 請求、OneDrive 檔案及後台讀取。上傳成功也可能經過原有備援路徑，請確認 Worker 有收到請求。
+6. 需要恢復原路徑時按「停用 Cloudflare」，重新載入網頁即可。此操作不會刪除 Worker、OneDrive 檔案或租借紀錄。
