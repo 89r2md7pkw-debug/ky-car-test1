@@ -225,7 +225,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
 <label for="resetEmail">公司信箱</label><input type="email" id="resetEmail" autocomplete="username" required maxlength="254" placeholder="name@ky-post.com">
 <button id="sendReset">寄送重設密碼驗證碼</button>
 </form>
-<form id="resetCheck" class="hidden">
+<form id="resetCheck">
 <label for="resetCode">信件中的一次性驗證碼</label>
 <input type="text" id="resetCode" autocomplete="one-time-code" inputmode="numeric" maxlength="12" required>
 <button>驗證並繼續</button></form>
@@ -251,8 +251,8 @@ body:has(#consoleDialog[open]){overflow:hidden}
         maxlength="254" autocomplete="username"
         placeholder="xxxx@ky-post.com" required>
 
-      <div id="signupOptions"><p class="small">已申請但尚未驗證？請先填寫上方公司信箱。</p><div class="row">
-<button type="button" id="openCode" class="secondary">輸入信箱驗證碼</button>
+      <div id="signupOptions"><p class="small">已收到申請驗證碼？填好公司信箱後直接輸入，無需重新申請。</p><label for="inlineOtp">信箱驗證碼</label><input id="inlineOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" maxlength="12"><div class="row">
+<button type="button" id="openCode">確認驗證碼</button>
 <button type="button" id="resendLogin" class="secondary">重寄驗證信</button></div></div>
       <label for="applicantPhone">聯絡電話</label>
       <input id="applicantPhone" type="tel"
@@ -327,17 +327,18 @@ body:has(#consoleDialog[open]){overflow:hidden}
   <section id="verifySection" class="hidden">
     <h2>確認公司信箱</h2>
     <p id="verifyEmail"></p>
+    <form id="codeForm">
+      <label for="signupCode">一次性驗證碼</label>
+      <input id="signupCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" required>
+      <button type="submit">確認驗證碼</button>
+    </form>
     <p>已驗證過這個信箱？重複註冊或重寄都不會收到新驗證碼。請使用原密碼登入，查看帳號狀態。</p>
     <button id="existingLogin" class="secondary" type="button">用原帳號登入</button>
     <p class="small">
       請輸入最新一封信中的驗證碼，或直接點擊信中連結。兩種方式擇一即可。
       登入後請選擇駕照正反面並送審。
     </p>
-    <form id="codeForm">
-      <label for="signupCode">一次性驗證碼</label>
-      <input id="signupCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="輸入信中的數字" required>
-      <button type="submit">確認驗證碼</button>
-    </form>
+
     <button type="button" id="resendVerify">重寄驗證信</button>
     <button id="verifyLogin" type="button">
       已驗證，前往登入
@@ -420,7 +421,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
       <div id="adminList"></div>
     </section>
 
-    <div id="rentalSection" class="hidden">
+    <div id="rentalSection" class="hidden"><div id="syncWarnings" class="notice" role="status" hidden></div>
 <section class="kyGuide">
  <h2>用車注意事項</h2>
  <ol>
@@ -693,7 +694,7 @@ function setBusy(value) {
     $("registerButton").disabled = true;
   }
 
-  if (!sb) $("bookingButton").disabled = true;
+  if (!sb||needsSync()) $("bookingButton").disabled = true;
   updateMailButtons();
 }
 
@@ -940,10 +941,11 @@ $("backLogin").onclick = () => {
 };
 
 let mailUntil = 0;
-try { mailUntil = Number(sessionStorage.getItem("kyMailUntil")) || 0; } catch {}
+try { mailUntil = Number(localStorage.getItem("kyMailUntil")) || 0; } catch {}
 let recovery=null,recoveryEmail="",resetUntil=0,resetTimer,resetExpiry=0;
+try{resetUntil=Number(localStorage.getItem("kyResetUntil"))||0;}catch{}
 function resetStep(step,text){
- ["resetSend","resetCheck","resetSave"].forEach((id,i)=>$(id).classList.toggle("hidden",i!==step&&!(step===1&&i===0)));
+ ["resetSend","resetCheck","resetSave"].forEach((id,i)=>$(id).classList.toggle("hidden",step===2?i!==2:i===2));
  $("resetMsg").textContent=text;
 }
 async function discardRecovery(){
@@ -971,14 +973,17 @@ $("resetSend").onsubmit=async e=>{
  try{
  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});
  if(error)throw error;
- recoveryEmail=email;resetUntil=Date.now()+60000;$("resetCode").value="";
+ recoveryEmail=email;resetUntil=Date.now()+60000;try{localStorage.setItem("kyResetUntil",String(resetUntil));}catch{}$("resetCode").value="";
  resetStep(1,"如果帳號可重設密碼，驗證碼將寄到 "+email+"。請使用最新一封信，勿轉傳。");
  $("resetCode").focus();
  }catch(err){$("resetMsg").textContent=err.status===429?"寄送過於頻繁，請稍後再試。":"目前無法寄出驗證碼，請稍後重試。";}
  finally{setBusy(false);}
 };
 $("resetCheck").onsubmit=async e=>{
- e.preventDefault();if(busy||!recoveryEmail)return;
+ e.preventDefault();if(busy)return;
+ const typed=$("resetEmail").value.trim().toLowerCase();
+ if(!companyEmail(typed))return $("resetMsg").textContent="請先輸入收到驗證碼的公司信箱。";
+ recoveryEmail=typed;
  const token=$("resetCode").value.trim();
  if($("resetEmail").value.trim().toLowerCase()!==recoveryEmail)return $("resetMsg").textContent="信箱已變更，請重新寄送。";
  if(!/^\d{4,12}$/.test(token))return $("resetMsg").textContent="請輸入完整的數字驗證碼。";
@@ -1010,6 +1015,9 @@ function mailSeconds() {
 }
 function updateMailButtons() {
   const remaining = mailSeconds();
+  const seconds=Math.max(0,Math.ceil((resetUntil-Date.now())/1000));
+  $("sendReset").disabled=busy||!sb||seconds>0;
+  $("sendReset").textContent=seconds?"重寄驗證碼（"+seconds+" 秒後可再試）":"寄送重設密碼驗證碼";
   for (const id of ["resendLogin","resendVerify"]) {
     $(id).disabled = busy || !sb || remaining > 0;
     $(id).textContent = remaining ? "重寄驗證信（" + remaining + " 秒後可再試）"
@@ -1018,9 +1026,14 @@ function updateMailButtons() {
 }
 function startMailWait() {
   mailUntil = Date.now() + 60000;
-  try { sessionStorage.setItem("kyMailUntil",String(mailUntil)); } catch {}
+  try { localStorage.setItem("kyMailUntil",String(mailUntil)); } catch {}
   updateMailButtons();
 }
+window.addEventListener("storage",e=>{
+ if(e.key==="kyMailUntil")mailUntil=Number(e.newValue)||0;
+ if(e.key==="kyResetUntil")resetUntil=Number(e.newValue)||0;
+ updateMailButtons();
+});
 setInterval(updateMailButtons,1000);
 function mailNotice(message) {
   notify(message);
@@ -1047,9 +1060,16 @@ function enterCode(address) {
   $("signupCode").value="";
   showPage("verifySection");
   notify("請使用最新一封驗證信。");
-  $("signupCode").focus();
+  $("signupCode").scrollIntoView?.({block:"center"});$("signupCode").focus();
 }
-$("openCode").onclick=()=>enterCode($("applicantEmail").value);
+$("openCode").onclick=()=>{
+ const address=$("applicantEmail").value.trim().toLowerCase();
+ if(!companyEmail(address))return mailNotice("請先輸入公司信箱。");
+ const token=$("inlineOtp").value.trim();$("inlineOtp").value="";
+ enterCode(address);$("signupCode").value=token;
+ if(token)$("codeForm").requestSubmit();
+};
+$("inlineOtp").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("openCode").click();}};
 $("codeForm").onsubmit=async event=>{
   event.preventDefault();
   if(busy||!sb||!companyEmail(pendingEmail))return;
@@ -1887,7 +1907,7 @@ function writeRecord(record) {
 let bookingSeq=0, sharedSlots=[], lastSchedule="", polling=false;
 function clearSchedule(){
   bookingSeq++;
-  sharedSlots=[];
+  sharedSlots=[];syncGaps=[];$("syncWarnings").replaceChildren();$("syncWarnings").hidden=true;
   lastSchedule="";
   $("slots").replaceChildren();
   $("syncStatus").textContent="尚未同步";
@@ -1999,7 +2019,7 @@ async function loadRecords(op="list",params={},background=false) {
     if(seq!==bookingSeq || epoch!==authEpoch || !authUser) return;
     sharedSlots=data.slots;
     displaySchedule();
-    const key=JSON.stringify(data.mine);
+    const key=JSON.stringify([data.mine,data.gaps]);
     if(background && lastSchedule===key) return;
     let local=[];
     if(db) {
@@ -2009,6 +2029,7 @@ async function loadRecords(op="list",params={},background=false) {
     if(seq!==bookingSeq || epoch!==authEpoch || !authUser) return;
     lastSchedule=key;
     records=combineBookings(data.mine,local);
+    syncGaps=data.gaps||[];drawSync();
     renderRecords();
   } catch(error) {
     if(epoch===authEpoch && seq===bookingSeq) $("syncStatus").textContent="同步未確認，請檢查網路並重新整理。";
@@ -2032,6 +2053,7 @@ function bookingNotice(message){
   notify(message);
 }
 async function reserveSlot(id,start,end,purpose) {
+  if(needsSync())throw Error("請先完成上次同步");
   if(start<Date.now()-60000){
     if(end<=Date.now()) throw new Error("還車時間已過，請重新選擇。");
     if(!confirm("取車時間已過，改為現在開始預約？")) return false;
@@ -2447,6 +2469,7 @@ $("tripDialog").addEventListener("cancel",event => {
 
 async function openTrip(record,stage,restore=null) {
   if(!db) throw new Error("無法儲存照片及簽名，請在可使用本機儲存的瀏覽器操作。");
+  if(stage==="pickup"&&syncGaps.some(g=>g.bid!==record.id))throw Error("前次用車尚未同步，請先補傳");
   activeId = record.id;
   activeStage = stage;
   tripPhotos = [];
@@ -2503,9 +2526,61 @@ for(const id of ["pushOn","pushOff"])$(id).onclick=async()=>{
  try{await phone(id==="pushOn");}
  catch(e){$("pushInfo").textContent=e.message;}finally{setBusy(false);}
 };
-function missingPhotos(r){
- return !r.legacy && [r.pickup,r.returned].some(t=>t?.photos?.length&&!t.copied);
+let syncGaps=[],autoPending=false,againAt=0;
+function needsSync(){
+ return syncGaps.length>0||records.some(r=>r.employee?.code===authUser?.id&&!r.legacy&&r.unsynced);
 }
+function drawSync(){
+ const panel=$("syncWarnings");
+ panel.replaceChildren();panel.hidden=!needsSync();
+ $("bookingButton").disabled=busy||!sb||needsSync();
+ if(panel.hidden)return;
+ const title=document.createElement("strong");
+ title.textContent="用車資料尚未同步，暫停新預約及下次取車。仍可還車。";panel.append(title);
+ const help=document.createElement("p");help.textContent="請使用原裝置保持網頁開啟，系統會自動補傳。請勿清除瀏覽資料。";panel.append(help);
+ for(const gap of syncGaps){
+   const record=records.find(r=>r.id===gap.bid);if(!record)continue;
+   const line=document.createElement("p");
+   line.textContent=timeText(record.start)+" · "+(gap.part==="pickup"?"取車":"還車")+(gap.info?" · 請回原裝置重試資料同步":" · 缺少照片");
+   panel.append(line);if(gap.info)continue;
+   for(const n of gap.missing){
+     const b=document.createElement("button");b.type="button";b.className="secondary";
+     b.textContent="補傳"+(views[n-1]||"車損 "+(n-5));
+     b.onclick=()=>{
+       if(busy||copying)return notify("上傳中，請稍候。");
+       const uid=authUser.id,epoch=authEpoch;
+       const file=document.createElement("input");file.type="file";file.accept="image/*";
+       file.onchange=async()=>{
+         if(!file.files[0]||epoch!==authEpoch||copying||busy)return;
+         setBusy(true);copying=true;
+         try{
+           const photo=await imageBlob(file.files[0]);if(epoch!==authEpoch)return;
+           await office("upload",{path:uid+"/"+gap.bid+"/"+gap.part+"/"+n+".jpg"},photo);
+           await loadRecords();notify(needsSync()?"已補傳，請確認其他缺件。":"照片已核對，已解除租借限制。");
+         }catch(e){notify("補傳未完成。"+e.message);}finally{copying=false;setBusy(false);}
+       };file.click();
+     };panel.append(b);
+   }
+ }
+}
+async function retryLocal(force=false){
+ if(autoPending||busy||copying||navigator.onLine===false||!authUser||application?.status!=="approved"||!db||$("tripDialog").open||(!force&&Date.now()<againAt))return;
+ const item=records.find(r=>!r.legacy&&r.employee.code===authUser.id&&(r.unsynced||missingPhotos(r)));
+ if(!item)return;
+ autoPending=true;againAt=Date.now()+30000;
+ try{
+   if(item.unsynced){setBusy(true);try{await syncTrip(item);}finally{setBusy(false);}}
+   else {await backup(item);await loadRecords();}
+ }catch(e){$("copyState").textContent="尚未同步，請勿清除原裝置資料。"+e.message;}
+ finally{autoPending=false;}
+}
+window.addEventListener("online",()=>{void retryLocal(true);});
+setInterval(()=>{if(!document.hidden)void retryLocal();},10000);
+function missingPhotos(r){
+ if(r.legacy)return false;
+ return syncGaps.some(g=>g.bid===r.id&&!g.info&&g.missing.length&&(g.part==="pickup"?r.pickup:r.returned)?.photos?.length);
+}
+
 let copying=false;
 async function backup(r){
  if(copying || !missingPhotos(r) || authUser?.id!==r.employee.code)return;
@@ -2513,18 +2588,21 @@ async function backup(r){
  const epoch=authEpoch,uid=authUser.id;
  try{
   for(const [stage,t] of [["pickup",r.pickup],["return",r.returned]]){
-    if(!t?.photos?.length||t.copied)continue;
+    const gap=syncGaps.find(g=>g.bid===r.id&&g.part===stage&&!g.info);
+    if(!t?.photos?.length||!gap)continue;
     for(const [idx,src] of t.photos.entries()){
+      if(!gap.missing.includes(idx+1))continue;
+      $("copyState").textContent="正在上傳 "+(stage==="pickup"?"取車":"還車")+"照片 "+(idx+1)+" / "+t.photos.length;
       if(epoch!==authEpoch||!validDataImage(src))throw new Error("請檢查原照片或重新登入");
       const blob=await (await fetch(src)).blob();
       await office("upload",{path:uid+"/"+r.id+"/"+stage+"/"+(idx+1)+".jpg"},blob);
     }
     const current=await requestResult(db.transaction("records","readonly").objectStore("records").get(r.id));
     const key=stage==="pickup"?"pickup":"returned";
-    if(!current?.[key]||current[key].savedAt!==t.savedAt)throw new Error("本機紀錄已變動，請重新整理");
+    if(!current?.[key]||current[key].savedAt!==t.savedAt)continue;
     current[key].copied=true;await writeRecord(current);t.copied=true;
   }
-  if(epoch===authEpoch) $("copyState").textContent="OneDrive 照片已核對完成。";
+  if(epoch===authEpoch){await loadRecords();$("copyState").textContent=needsSync()?"仍有缺件，請查看同步提示。":"用車紀錄及 OneDrive 照片已核對完成。";}
  }catch(e){if(epoch===authEpoch)$("copyState").textContent="照片仍在原裝置，請勿清除瀏覽資料。"+e.message;}
  finally{copying=false;if(epoch===authEpoch&&!busy)await refreshSchedule();}
 }
@@ -2541,13 +2619,22 @@ $("retryPhotos").onclick=async()=>{
 };
 async function syncTrip(record){
   const {stage,trip}=record.unsynced;
+  const epoch=authEpoch;
+  if(authUser?.id!==record.employee.code)throw Error("請重新登入原帳號");
+  const {error}=await sb.rpc("ky_prepare16",{bid:record.id,part:stage,amount:trip.photos.length,remarks:trip.condition||"",damaged:trip.damage});
+  if(error||epoch!==authEpoch)throw Error(error?.message||"登入狀態已改變");
   await meter(stage,trip.mileage,record.id);
   const updated={...record,status:stage==="pickup"?"using":"done"};
   delete updated.unsynced;
   updated[stage==="pickup"?"pickup":"returned"]=trip;
   await writeRecord(updated);
-  void backup(updated);
-  try {await loadRecords();} catch {records=records.map(r=>r.id===updated.id?updated:r);renderRecords();}
+  try {await loadRecords();await backup(updated);} catch {
+    if(epoch===authEpoch){
+      records=records.map(r=>r.id===updated.id?updated:r);
+      if(!syncGaps.some(g=>g.bid===updated.id&&g.part===stage))syncGaps.push({bid:updated.id,part:stage,missing:trip.photos.map((_,i)=>i+1),info:false});
+      lastSchedule="";drawSync();renderRecords();
+    }
+  }
 }
 
 $("tripForm").onsubmit = async event => {
@@ -2565,9 +2652,7 @@ $("tripForm").onsubmit = async event => {
   drawing = false;
 
   try {
-    await requireApproved();
-    await loadRecords();
-
+    if(!authUser||application?.status!=="approved")throw Error("請重新登入已核准的帳號。");
     const record = records.find(item => item.id === activeId);
 
     if (!record || record.employee?.code !== authUser.id) {
@@ -2621,7 +2706,7 @@ $("tripForm").onsubmit = async event => {
         await meter(); updateFloor();
         throw err;
       }
-      try {await loadRecords();} catch {records=records.map(r=>r.id===draft.id?draft:r);renderRecords();}
+      try {await loadRecords();} catch {records=records.map(r=>r.id===draft.id?draft:r);lastSchedule="";drawSync();renderRecords();}
       $("tripDialog").close();
       if(records.some(r=>r.id===draft.id && r.status==="cancelled")) throw new Error("此預約已取消，無法取車。");
       throw new Error("資料暫存本機，尚未完成取還車。請從紀錄按「重試同步」。"+err.message);
@@ -2632,6 +2717,7 @@ $("tripForm").onsubmit = async event => {
     tripPhotos = [];
     renderTripPhotos();
     resetInk();
+    if(needsSync()){notify("里程已儲存，照片仍待核對。請保持網頁開啟，系統將自動重試。");return;}
     notify(activeStage==="pickup" ? "取車完成。請在租借紀錄加入還車行事曆，以便關閉網頁後收到提醒。" : "還車完成。若已加入手機行事曆，可刪除該筆提醒。");
   } catch (error) {
     alert(error.message);
@@ -2705,7 +2791,7 @@ $("records").onclick = async event => {
         alert("共用里程已更新。請核對里程後重簽，照片已保留。");
         return;
       }
-      notify("里程已同步，取還車紀錄已儲存。");
+      notify("里程已同步，請確認照片同步狀態。");
       return;
     }
     if (action === "detail") {
