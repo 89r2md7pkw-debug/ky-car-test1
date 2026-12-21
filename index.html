@@ -211,16 +211,32 @@ body:has(#consoleDialog[open]){overflow:hidden}
         </button>
       </div>
     </form>
-    <p class="small">首次使用請先選「申請帳號」。重寄只適用於已註冊、尚未驗證的帳號。</p>
-    <button type="button" id="openCode">輸入信箱驗證碼</button>
-    <button type="button" id="resendLogin" class="secondary">未驗證信箱才可重寄驗證信</button>
+    <button type="button" id="forgot" class="secondary">忘記密碼</button>
     <p id="connectionStatus" class="small">正在載入……</p>
     <p class="small">
       管理員使用自己的帳號登入，系統依後端權限顯示審核畫面。
-      不提供保持登入；忘記密碼功能尚未開放。
+      
     </p>
   </section>
 
+<section id="resetSection" class="hidden">
+<h2>忘記密碼</h2>
+<form id="resetSend">
+<label for="resetEmail">公司信箱</label><input type="email" id="resetEmail" autocomplete="username" required maxlength="254" placeholder="name@ky-post.com">
+<button id="sendReset">寄送重設密碼驗證碼</button>
+</form>
+<form id="resetCheck" class="hidden">
+<label for="resetCode">信件中的一次性驗證碼</label>
+<input type="text" id="resetCode" autocomplete="one-time-code" inputmode="numeric" maxlength="12" required>
+<button>驗證並繼續</button></form>
+<form id="resetSave" class="hidden">
+<p>驗證成功。新密碼需 10 至 128 字元，包含英文大小寫和數字。</p>
+<label for="resetNew">新密碼</label><input type="password" id="resetNew" autocomplete="new-password" required minlength="10" maxlength="128">
+<label for="resetAgain">再次輸入新密碼</label><input type="password" id="resetAgain" autocomplete="new-password" required maxlength="128">
+<button>儲存新密碼</button></form>
+<p id="resetMsg" role="status"></p>
+<button type="button" id="resetBack" class="secondary">返回登入</button>
+</section>
   <section id="registerSection" class="hidden">
     <h2 id="registerTitle">申請帳號</h2>
     <p id="registerHelp" class="small"></p>
@@ -235,6 +251,9 @@ body:has(#consoleDialog[open]){overflow:hidden}
         maxlength="254" autocomplete="username"
         placeholder="xxxx@ky-post.com" required>
 
+      <div id="signupOptions"><p class="small">已申請但尚未驗證？請先填寫上方公司信箱。</p><div class="row">
+<button type="button" id="openCode" class="secondary">輸入信箱驗證碼</button>
+<button type="button" id="resendLogin" class="secondary">重寄驗證信</button></div></div>
       <label for="applicantPhone">聯絡電話</label>
       <input id="applicantPhone" type="tel"
         maxlength="30" autocomplete="tel" required>
@@ -682,7 +701,7 @@ function showPage(id) {
   if (id === "dashboard" && !applyRoute()) id = "loginSection";
   [
     "loginSection",
-    "registerSection",
+    "registerSection","resetSection",
     "verifySection",
     "dashboard"
   ].forEach(section => {
@@ -890,6 +909,7 @@ function openRegistration(verified = false) {
     $("applicantPhone").value = application.phone || "";
   }
 
+  $("signupOptions").classList.toggle("hidden",verified);
   $("licenseFields").hidden = !verified;
   for (const id of ["licenseFront","licenseBack"]) {
     $(id).required = verified;
@@ -921,6 +941,70 @@ $("backLogin").onclick = () => {
 
 let mailUntil = 0;
 try { mailUntil = Number(sessionStorage.getItem("kyMailUntil")) || 0; } catch {}
+let recovery=null,recoveryEmail="",resetUntil=0,resetTimer,resetExpiry=0;
+function resetStep(step,text){
+ ["resetSend","resetCheck","resetSave"].forEach((id,i)=>$(id).classList.toggle("hidden",i!==step&&!(step===1&&i===0)));
+ $("resetMsg").textContent=text;
+}
+async function discardRecovery(){
+ clearTimeout(resetTimer);
+ const client=recovery;recovery=null;recoveryEmail="";
+ for(const id of ["resetSend","resetCheck","resetSave"])$(id).reset();
+ if(client)try{await client.auth.signOut({scope:"local"});}catch{}
+}
+$("forgot").onclick=()=>{
+ if(busy||!sb)return;
+ $("resetEmail").value=$("loginEmail").value.trim();$("loginPassword").value="";
+ showPage("resetSection");$("message").classList.add("hidden");
+ resetStep(0,"輸入已註冊的公司信箱，我們會寄出重設密碼專用的驗證碼。");
+};
+$("resetBack").onclick=async()=>{
+ if(busy)return;setBusy(true);
+ try{await discardRecovery();showPage("loginSection");notify("請使用公司信箱登入。");}finally{setBusy(false);}
+};
+$("resetSend").onsubmit=async e=>{
+ e.preventDefault();if(busy||!sb)return;
+ const email=$("resetEmail").value.trim().toLowerCase();
+ if(!companyEmail(email))return $("resetMsg").textContent="請使用公司信箱。";
+ if(Date.now()<resetUntil)return $("resetMsg").textContent="請等 "+Math.ceil((resetUntil-Date.now())/1000)+" 秒再試。";
+ setBusy(true);$("resetMsg").textContent="正在申請驗證碼…";
+ try{
+ const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:SITE_URL});
+ if(error)throw error;
+ recoveryEmail=email;resetUntil=Date.now()+60000;$("resetCode").value="";
+ resetStep(1,"如果帳號可重設密碼，驗證碼將寄到 "+email+"。請使用最新一封信，勿轉傳。");
+ $("resetCode").focus();
+ }catch(err){$("resetMsg").textContent=err.status===429?"寄送過於頻繁，請稍後再試。":"目前無法寄出驗證碼，請稍後重試。";}
+ finally{setBusy(false);}
+};
+$("resetCheck").onsubmit=async e=>{
+ e.preventDefault();if(busy||!recoveryEmail)return;
+ const token=$("resetCode").value.trim();
+ if($("resetEmail").value.trim().toLowerCase()!==recoveryEmail)return $("resetMsg").textContent="信箱已變更，請重新寄送。";
+ if(!/^\d{4,12}$/.test(token))return $("resetMsg").textContent="請輸入完整的數字驗證碼。";
+ setBusy(true);
+ try{
+ const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{storageKey:"ky-recovery",persistSession:false,detectSessionInUrl:false,autoRefreshToken:false}});
+ const {data,error}=await client.auth.verifyOtp({email:recoveryEmail,token,type:"recovery"});
+ if(error||!data.session)throw error;
+ recovery=client;resetExpiry=Date.now()+300000;$("resetCode").value="";resetStep(2,"請在五分鐘內設定新密碼。");
+ resetTimer=setTimeout(()=>{if(recovery===client&&!busy){void discardRecovery();resetStep(0,"操作已逾時，請重新驗證。");}},300000);
+ }catch(err){$("resetMsg").textContent=err?.status===429?"嘗試次數過多，請稍後再試。":"驗證未完成，請確認網路或檢查驗證碼是否正確、過期。";}
+ finally{setBusy(false);}
+};
+$("resetSave").onsubmit=async e=>{
+ e.preventDefault();if(busy||!recovery)return;
+ if(Date.now()>=resetExpiry){await discardRecovery();resetStep(0,"操作已逾時，請重新驗證。");return;}
+ const password=$("resetNew").value;
+ if(password!==$("resetAgain").value)return $("resetMsg").textContent="兩次輸入的密碼不同。";
+ if(password.length<10||password.length>128||!/[a-z]/.test(password)||!/[A-Z]/.test(password)||!/[0-9]/.test(password))return $("resetMsg").textContent="密碼須 10 至 128 字元，包含英文大小寫及數字。";
+ setBusy(true);
+ try{
+ const {error}=await recovery.auth.updateUser({password});if(error)throw error;
+ $("loginEmail").value=recoveryEmail;await discardRecovery();showPage("loginSection");notify("密碼已重設，請使用新密碼登入。");
+ }catch{ $("resetMsg").textContent="密碼未更新，請改用不同於舊密碼的新密碼，或重新驗證。";}
+ finally{setBusy(false);}
+};
 function mailSeconds() {
   return Math.max(0, Math.ceil((mailUntil - Date.now()) / 1000));
 }
@@ -957,7 +1041,7 @@ function mailMessage(error) {
 
 function enterCode(address) {
   const email=address.trim().toLowerCase();
-  if (!companyEmail(email)) return notify("請先在登入頁輸入公司信箱。");
+  if (!companyEmail(email)) return notify("請先輸入上方公司信箱。");
   pendingEmail=email;
   $("verifyEmail").textContent="申請信箱："+email;
   $("signupCode").value="";
@@ -965,7 +1049,7 @@ function enterCode(address) {
   notify("請使用最新一封驗證信。");
   $("signupCode").focus();
 }
-$("openCode").onclick=()=>enterCode($("loginEmail").value);
+$("openCode").onclick=()=>enterCode($("applicantEmail").value);
 $("codeForm").onsubmit=async event=>{
   event.preventDefault();
   if(busy||!sb||!companyEmail(pendingEmail))return;
@@ -1006,7 +1090,7 @@ async function resendVerification(email) {
   } finally { setBusy(false); }
 }
 $("resendVerify").onclick = () => resendVerification(pendingEmail);
-$("resendLogin").onclick = () => resendVerification($("loginEmail").value);
+$("resendLogin").onclick = () => resendVerification($("applicantEmail").value);
 
 $("existingLogin").onclick = $("verifyLogin").onclick = () => {
   $("signupCode").value="";
@@ -1679,7 +1763,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=14";
+    $("consoleFrame").src="./admin.html?v=15";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
