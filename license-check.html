@@ -1,0 +1,38 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>駕照文字初步辨識</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" crossorigin="anonymous"></script>
+<script>
+function classify(value) {
+ const s=value.normalize("NFKC").replace(/[^\u3400-\u9fff]/g,"").replace(/驾驶/g,"駕駛").replace(/执照/g,"執照");
+ const issuer=s.includes("交通部"),country=s.includes("中華民國");
+ const title=/汽車駕駛執照/.test(s);
+ if(issuer&&title&&(country||s.includes("製發")))return "match";
+ if(/機車駕駛執照/.test(s)&&!title)return "motorbike";
+ if((country||issuer)&&/駕駛|執照|駕照號碼/.test(s))return "partial";
+ return "unclear";
+}
+let started=false;
+window.onmessage=async e=>{
+ if(started||e.source!==parent||e.origin!=="https://89r2md7pkw-debug.github.io"||!(e.data instanceof ArrayBuffer))return;
+ started=true;
+ let worker,result="failed";
+ try{
+   const cdn="https://cdn.jsdelivr.net/npm/";
+   worker=await Tesseract.createWorker("chi_tra",1,{
+     workerPath:cdn+"tesseract.js@5.1.1/dist/worker.min.js",
+     corePath:cdn+"tesseract.js-core@5.1.1",
+     langPath:cdn+"@tesseract.js-data/chi_tra@1.0.0/4.0.0_best_int",
+     cacheMethod:"none",errorHandler:()=>parent.postMessage("failed",e.origin)
+   });
+   await worker.setParameters({tessedit_pageseg_mode:"11"});
+   const bytes=new Uint8Array(e.data);
+   const scan=await worker.recognize(bytes);
+   result=classify(scan.data.text);
+   if(result==="partial"||result==="unclear"){
+     await worker.setParameters({tessedit_pageseg_mode:"6"});
+     const again=await worker.recognize(new Uint8Array(e.data));
+     result=classify(scan.data.text+" "+again.data.text);
+   }
+ }catch{}finally{if(worker)worker.terminate();parent.postMessage(result,e.origin);}
+};
+parent.postMessage("ready","https://89r2md7pkw-debug.github.io");
+</script></html>
