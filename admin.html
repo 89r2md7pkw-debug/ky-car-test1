@@ -61,12 +61,14 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <label for="roleCandidate">已驗證的公司帳號</label><select id="roleCandidate" style="width:100%"></select>
 <button type="button" id="grantRole">加入普通管理員</button>
 <hr><h3>新增使用者</h3>
-<p>建立後，系統會寄出專屬連結，請本人開啟信件並建立登入密碼。驗證後，請從上方清單選取需要管理權的人員。</p>
+<p>預設寄信讓本人設定密碼。手動建帳前請透過公司管道核實信箱持有人。兩種方式都需另行審核用車資格。</p>
 <form id="invitePersonForm">
 <label for="invName">姓名</label><input id="invName" required maxlength="40">
 <label for="invPhone">聯絡電話</label><input id="invPhone" required maxlength="24" type="tel">
 <label for="invEmail">公司信箱</label><input id="invEmail" required type="email" placeholder="name@ky-post.com">
-<button type="submit">建立帳號並寄出密碼設定信</button>
+<label for="createMode">建立方式</label><select id="createMode"><option value="invite">寄送密碼設定信</option><option value="manual">手動建立並確認信箱（免寄信）</option></select>
+<div id="manualFields" hidden><p>初始密碼須為 10 至 128 字元，含英文大小寫及數字。請私下交付並提醒本人登入後修改。</p><label for="manualPass">初始密碼</label><input id="manualPass" type="password" autocomplete="new-password"><label for="manualPass2">再次輸入初始密碼</label><input id="manualPass2" type="password" autocomplete="new-password"></div>
+<button type="submit" id="createSubmit">建立帳號並寄出密碼設定信</button>
 </form><p id="roleFeedback" role="status"></p></details>
 <details hidden id="integrations" class="box" style="margin-top:14px">
 <summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
@@ -109,7 +111,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 </main>
 <dialog id="detail" aria-labelledby="title"><div class="row between"><h2 id="title"></h2><button id="close" class="light">關閉</button></div>
 <div id="info"></div><div id="photos"></div>
-<div id="personFields" hidden>
+<div id="confirmFields" hidden><p>請透過公司管道核實信箱持有人。手動確認不會寄信或核准用車。</p><label for="confirmMail">重新輸入完整公司信箱</label><input type="email" id="confirmMail" autocomplete="off"><div id="confirmPassFields" hidden><p>初始密碼須為 10 至 128 字元，含英文大小寫及數字。請私下交付並提醒本人登入後修改。</p><label for="confirmPass">初始密碼</label><input id="confirmPass" type="password" autocomplete="new-password"><label for="confirmPass2">再次輸入初始密碼</label><input id="confirmPass2" type="password" autocomplete="new-password"></div></div><div id="personFields" hidden>
 <label for="personName">姓名</label><input id="personName" maxlength="60" autocomplete="off">
 <label for="personPhone">電話</label><input id="personPhone" type="tel" maxlength="24" autocomplete="off">
 <small>登入信箱和驗證狀態維持不變。</small></div>
@@ -143,7 +145,7 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const time=x=>x?new Date(x).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
 const km=x=>x==null?"尚無紀錄":Number(x).toLocaleString("zh-TW")+" 公里";
 const state={pending:"等待審核",draft:"尚未送審",approved:"已核准",rejected:"已拒絕",disabled:"已停用",booked:"已預約",using:"使用中",cancelled:"已取消",done:"已還車"};
-const verbs={editMeter:"調整車輛及保養里程",editBooking:"修改預約",serviceReading:"登記保養",grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
+const verbs={manualCreate:"手動建帳並確認信箱",manualConfirm:"手動確認信箱",editMeter:"調整車輛及保養里程",editBooking:"修改預約",serviceReading:"登記保養",grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
 const tabs={people:["pending","draft","approved","rejected","disabled"],trips:["booked","using","done","cancelled"]};
 let sdk,bridge,me="",db=null,tab="people",page=0,selected=null,locked=false,revision=0,urls=[],activity=Date.now(),photoCount=0;
 const person=id=>db.people.find(p=>p.id===id);
@@ -156,6 +158,7 @@ function tell(message,bad=false){
 }
 function closeDetail(){
  $("meterEdit").hidden=$("bookingEdit").hidden=true;$("editDriver").replaceChildren();$("editPurpose").value="";
+ $("confirmFields").hidden=true;$("confirmMail").value=$("confirmPass").value=$("confirmPass2").value="";
  $("personFields").hidden=$("removeFields").hidden=true;
  for(const key of ["personName","personPhone","removeEmail"])$(key).value="";
  revision++;selected=null;photoCount=0;
@@ -165,7 +168,7 @@ function closeDetail(){
 }
 function clear(){
  $("usageTable").replaceChildren();$("monthTotals").textContent="";$("reportPanel").hidden=true;
- $("roleList").replaceChildren();$("roleCandidate").replaceChildren();$("invitePersonForm").reset();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
+ $("roleList").replaceChildren();$("roleCandidate").replaceChildren();resetCreation();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
  $("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
@@ -387,7 +390,7 @@ function openItem(id){
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
    if(p.admin&&isOwner()&&p.email.toLowerCase()!==me.toLowerCase())actions+=button("modify","修改資料","light");
    if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
-     actions+=button("modify","修改資料","light")+(!p.verified?button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
+     actions+=button("modify","修改資料","light")+(!p.verified?button("startConfirm","手動確認信箱","good")+button("resendPerson","重寄邀請或驗證信","light"):"")+button("remove","刪除使用者","danger");
    }
    if(p.status!=="draft")actions=button("photos","查看駕照","light")+actions;
  }else{
@@ -435,7 +438,33 @@ function changeForm(op,reason){
  if(!purpose||!driver||!(end>start))throw Error("請確認借車人、用途及取還車時間。");
  return {before:[b.person,b.start,b.end,b.purpose,b.status],start,end,purpose,driver,reason};
 }
+function initialPass(key){
+ const v=$(key).value;
+ if(v.length<10||v.length>128||!/[A-Z]/.test(v)||!/[a-z]/.test(v)||!/[0-9]/.test(v))throw Error("請輸入 10 至 128 字元，含英文大小寫及數字的初始密碼。");
+ if(v!==$(key+"2").value)throw Error("兩次密碼不一致。");
+ return v;
+}
 async function perform(op){
+ if(op==="startConfirm"||op==="manualConfirm"){
+   const p=selected,rev=revision;
+   if(!p||tab!=="people"||!isOwner()||p.admin||p.verified)return;
+   $("dialogError").textContent="";
+   if(op==="startConfirm"){
+     $("notes").hidden=true;$("confirmFields").hidden=false;$("confirmPassFields").hidden=!p.needsPassword;
+     $("commands").innerHTML=button("backPerson","返回","light")+button("manualConfirm","確認已核對信箱","good");
+     $("confirmMail").focus();return;
+   }
+   const email=$("confirmMail").value.trim().toLowerCase();
+   if(!email||email!==p.email.toLowerCase())throw Error("輸入的信箱與帳號不符。");
+   const data={email,id:p.id,checked:true};
+   if(p.needsPassword)data.password=initialPass("confirmPass");
+   if(!confirm("已核實 "+email+" 持有人，確定免寄信確認？"+(p.needsPassword?"將設定初始密碼。":"將保留原密碼。")))return;
+   const result=await service(op,data);
+   if(rev!==revision||!me)return;
+   if(!result.ok)throw Error("請重新查詢帳號狀態。");
+   closeDetail();tell("已確認信箱，用車資格仍需另行審核。"+(result.logPending?"操作紀錄未寫入，請重新整理。":""));
+   await refresh();return;
+ }
  if(op==="startEdit")return startBookingEdit();
  if(["modify","remove","backPerson","editPerson","deletePerson","resendPerson"].includes(op)){
    const p=selected,rev=revision;
@@ -549,13 +578,29 @@ async function roleRequest(op,data,message){
  const result=await service(op,data);
  if(rev!==revision||!me)return;
  if(!result.ok)throw new Error("請重新查詢結果。");
- if(op==="invitePerson")$("invitePersonForm").reset();
+ if(op==="invitePerson"||op==="manualCreate")resetCreation();
  $("roleFeedback").textContent=verbs[op]+"完成。"+(op==="invitePerson"?"已排程寄送建立密碼信件，請收件人開啟最新連結。"+(result.logPending?"操作紀錄未寫入，請重新整理。":""):"");
+ if(op==="manualCreate")$("roleFeedback").textContent+="未寄信，用車資格仍需另行審核。"+(result.logPending?"操作紀錄未寫入，請重新整理。":"");
  await refresh();
  }catch(e){$("roleFeedback").textContent=e.message;throw e;}
 }
+function showMode(){
+ const manual=$("createMode").value==="manual";
+ $("manualFields").hidden=!manual;
+ $("manualPass").value=$("manualPass2").value="";
+ $("createSubmit").textContent=manual?"手動建立並確認信箱":"建立帳號並寄出密碼設定信";
+}
+function resetCreation(){$("invitePersonForm").reset();showMode();}
+$("createMode").onchange=showMode;
 $("invitePersonForm").onsubmit=e=>{
  e.preventDefault();const data={email:$("invEmail").value.trim().toLowerCase(),name:$("invName").value.trim(),phone:$("invPhone").value.trim()};
+ if($("createMode").value==="manual")return run(async()=>{
+   if(!isOwner())return;
+   try{
+     data.password=initialPass("manualPass");data.checked=true;
+     await roleRequest("manualCreate",data,"已核實 "+data.name+" 使用 "+data.email+"，確定手動建立並確認信箱？不會寄送驗證信。");
+   }catch(e){$("roleFeedback").textContent=e.message;throw e;}
+ });
  run(()=>roleRequest("invitePerson",data,"建立一般使用者 "+data.name+" 並寄邀請至 "+data.email+"？"));
 };
 $("grantRole").onclick=()=>run(async()=>{
