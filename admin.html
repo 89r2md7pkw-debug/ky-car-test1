@@ -92,7 +92,8 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <p id="pairResult" role="status"></p>
 </details>
 <details hidden id="integrations" class="box" style="margin-top:14px">
-<summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
+<summary style="cursor:pointer;font-weight:700">寄信與照片設定 · Resend / Microsoft 365</summary>
+<p id="resendInfo" class="muted"></p>
 <p id="officeStatus" role="status" style="margin:12px 0">查詢中…</p>
 <div class="row"><button id="checkOffice" class="light">重新查詢</button><button id="moveOld" hidden>驗證並搬移舊駕照</button></div>
 <h3 style="margin-top:18px">1　連結公司帳號</h3>
@@ -404,10 +405,10 @@ function openItem(id){
      info+="\n"+mailSummary(mail);
      const f=mail.failure;
      if(f){
-       const reason=({HTTP429:"Microsoft 暫時限制寄送頻率",HTTP401:"授權失效，請重新連結 Microsoft 365",HTTP403:"請確認公司授權及 Mail.Send 權限",AUTH:"無法取得 Microsoft 365 授權",NETWORK:"連線或回應逾時，送達狀態不明",FORMAT:"郵件資料格式異常"})[f.reason]||f.reason;
+       const reason=({HTTP429:"寄信服務暫時限制寄送頻率",HTTP401:"授權失效，請確認寄信服務授權",HTTP403:"請確認寄信權限與網域驗證",AUTH:"無法取得寄信授權",NETWORK:"連線或回應逾時，送達狀態不明",FORMAT:"郵件資料格式異常"})[f.reason]||f.reason;
        info+="\n最近一次異常　"+time(f.at)+" · 第 "+f.tries+" 次嘗試 · "+reason;
      }
-     if(receipt)info+="\n最近一次 Microsoft 365 接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\n寄信請求編號　"+receipt.request:"");
+     if(receipt)info+="\n最近一次 "+receiptProvider(receipt)+" 接受時間　"+time(receipt.accepted)+"\n"+(receipt.codeOnly?"純文字驗證碼，請到「申請帳號」輸入。":"一般驗證信或邀請信。")+"\n此狀態不代表已投遞到收件匣。"+(receipt.request?"\n寄信請求編號　"+receipt.request:"");
      else info+="\n尚無寄信回執。";
    }
    if(p.status==="pending"&&p.email.toLowerCase()!==me.toLowerCase()){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
@@ -492,7 +493,7 @@ async function resendAccount(p){
    if(!result.ok)throw Error("請重新整理後確認寄信紀錄。");
    resendUntil.set(p.id,Date.now()+60000);
    if($("detail").open&&selected?.id===p.id)closeDetail();
-   const msg=p.email+" "+(result.accepted?"已由 Microsoft 365 接受，尚未確認送達。":"已排入寄信佇列，請使用最新一封驗證碼。");
+   const msg=p.email+" "+(result.accepted?"已由寄信服務接受，尚未確認送達。":"已排入寄信佇列，請使用最新一封驗證碼。");
    feedback.textContent=msg;tell(msg);updateResendButtons();
    setTimeout(()=>{if(me===actor&&!locked&&!$("detail").open&&db)run(()=>refresh());},4500);
  }catch(err){
@@ -646,13 +647,14 @@ $("unverifiedList").onclick=e=>{
  if(!b||locked||!db||!canConfirm(person(b.dataset.confirm)))return;
  go("people");openItem(b.dataset.confirm);run(()=>perform("startConfirm"));
 };
+function receiptProvider(r){return r?.request?.startsWith("Resend/")?"Resend":"Microsoft 365";}
 function mailSummary(mail){
  if(!mail)return "尚無寄信紀錄";
  const failure=mail.failure,receipt=mail.last;
  const latestFailed=failure&&(!receipt||Date.parse(failure.at)>Date.parse(receipt.accepted));
  if(mail.waiting)return "等待寄送或重試"+(mail.next&&Date.parse(mail.next)>Date.now()?" · 預計 "+time(mail.next)+" 後處理":"");
  if(latestFailed)return "未確認寄出 · 已停止重試，請檢查後重寄";
- if(receipt)return "Microsoft 365 已接受，尚未確認送達 · "+time(receipt.accepted);
+ if(receipt)return receiptProvider(receipt)+" 已接受，尚未確認送達 · "+time(receipt.accepted);
  return "近 30 天無寄信回執";
 }
 function renderRoles(){
@@ -762,7 +764,8 @@ async function officeStatus(){
  if(!me)return;
  $("pairSteps").hidden=!!info.relayOn;$("pairDisable").hidden=!info.relayOn;
  $("relayStatus").textContent=info.relayOn?"目前使用 "+info.relayHost+" → OneDrive":"目前使用 Supabase → OneDrive。完成驗證才會切換。";
- $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+"Microsoft 365"+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
+ $("resendInfo").textContent=info.resendConfigured?"已設定 Resend。實際寄送管道請看信箱驗證紀錄。":"Resend 尚未啟用。請先驗證 car.ky-post.com，再由管理員將專用寄信金鑰存入 Supabase Secrets 的 KY_RESEND_API_KEY。";
+ $("officeStatus").textContent=(info.connected?"已連結 Microsoft 365":"尚未連結 Microsoft 365")+" · 寄信設定 "+(info.mailProvider||"Microsoft 365")+" · 照片路徑 "+(info.relayOn?"Cloudflare → OneDrive":"Supabase → OneDrive")+" · Excel 同步暫停，保留 "+info.excel+" 筆 · 待寄或排程中 "+info.mail+" 封 · 舊駕照 "+info.legacy+" 張。"+(info.issue?.includes("Excel")?"":info.issue||"");
  $("moveOld").hidden=!info.connected||!info.legacy;
 }
 $("integrations").ontoggle=()=>{if($("integrations").open)run(officeStatus)};
