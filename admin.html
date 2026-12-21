@@ -114,6 +114,19 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <label for="personPhone">電話</label><input id="personPhone" type="tel" maxlength="24" autocomplete="off">
 <small>登入信箱和驗證狀態維持不變。</small></div>
 <div id="removeFields" hidden><p>永久刪除登入帳號及申請資料，無法復原。歷史租借紀錄、管理紀錄及 OneDrive 照片仍保留。</p><label for="removeEmail">請輸入上方完整信箱確認刪除</label><input id="removeEmail" type="email" autocomplete="off"></div>
+<div id="meterEdit" hidden>
+<label for="editKm">目前車輛里程（公里）</label><input type="number" step="1" min="0" max="9999999" inputmode="numeric" id="editKm">
+<label for="editLast">上次保養里程（尚無紀錄填 0）</label><input type="number" min="0" max="9999999" inputmode="numeric" id="editLast">
+<label for="editNext">下次保養提醒里程（公里）</label><input type="number" min="1" max="10004999" inputmode="numeric" id="editNext">
+<small>到達設定值時提醒。登記完成保養後，提醒門檻每次增加 5,000 公里。修改目前里程會影響下次取還車，不更動歷史讀數。</small>
+</div>
+<div id="bookingEdit" hidden>
+<label for="editDriver">借車人</label><select id="editDriver" style="max-width:100%;width:100%"></select>
+<label for="editStart">預計取車（台灣時間）</label><input type="datetime-local" id="editStart">
+<label for="editEnd">預計還車（台灣時間）</label><input type="datetime-local" id="editEnd">
+<label for="editPurpose">用車用途</label><textarea id="editPurpose" maxlength="300" rows="2"></textarea>
+<small id="editHelp"></small>
+</div>
 <div id="notes"><label for="note">備註或原因</label><textarea id="note" rows="2" maxlength="500"></textarea><small id="noteHelp"></small></div>
 <p id="dialogError" role="alert"></p><div id="commands" class="row"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -130,7 +143,7 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const time=x=>x?new Date(x).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
 const km=x=>x==null?"尚無紀錄":Number(x).toLocaleString("zh-TW")+" 公里";
 const state={pending:"等待審核",draft:"尚未送審",approved:"已核准",rejected:"已拒絕",disabled:"已停用",booked:"已預約",using:"使用中",cancelled:"已取消",done:"已還車"};
-const verbs={grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
+const verbs={editMeter:"調整車輛及保養里程",editBooking:"修改預約",serviceReading:"登記保養",grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
 const tabs={people:["pending","draft","approved","rejected","disabled"],trips:["booked","using","done","cancelled"]};
 let sdk,bridge,me="",db=null,tab="people",page=0,selected=null,locked=false,revision=0,urls=[],activity=Date.now(),photoCount=0;
 const person=id=>db.people.find(p=>p.id===id);
@@ -142,6 +155,7 @@ function tell(message,bad=false){
  $("notice").textContent=message;$("notice").hidden=!message;$("notice").className=bad?"error":"";
 }
 function closeDetail(){
+ $("meterEdit").hidden=$("bookingEdit").hidden=true;$("editDriver").replaceChildren();$("editPurpose").value="";
  $("personFields").hidden=$("removeFields").hidden=true;
  for(const key of ["personName","personPhone","removeEmail"])$(key).value="";
  revision++;selected=null;photoCount=0;
@@ -309,17 +323,17 @@ function paint(){
  $("pager").hidden=count===1;$("prev").disabled=page===0;$("next").disabled=page+1===count;
  $("pageNo").textContent=(page+1)+" / "+count;
  $("summary").textContent=tab==="events"?"本後台最近 100 筆操作 · 台灣時間":tab==="service"?"RGA-1223 · 每 5,000 公里提醒一次":"共 "+rows.length+" 筆 · 台灣時間";
- let html=tab==="service"?'<article><h2>RGA-1223</h2><p>目前里程　'+km(m.km)+'</p><p>下次提醒　'+km(m.next)+'</p>'+(m.due?'<p>本次保養　'+km(m.due)+'</p><button data-open="service">登記完成保養</button>':'<p class="muted">目前沒有待確認的保養提醒。</p>')+'</article><h3>里程紀錄</h3>':"";
+ let html=tab==="service"?'<article><h2>RGA-1223</h2><p>目前里程　'+km(m.km)+'</p><p>上次保養　'+(m.last?km(m.last):"尚無紀錄")+'</p><p>下次提醒　'+km(m.next)+'</p><button data-open="meter">修改車輛及保養里程</button>'+(m.due?'<p>本次保養　'+km(m.due)+'</p><button data-open="service">登記完成保養</button>':'<p class="muted">目前沒有待確認的保養提醒。</p>')+'</article><h3>里程紀錄</h3>':"";
  html+=rows.slice(page*15,page*15+15).map(r=>{
    if(tab==="events"){
-     const target=r.action==="service"?"RGA-1223":name(trip(r.subject)?.person||r.subject);
+     const target=["editMeter","service","serviceReading"].includes(r.action)?"RGA-1223":name(trip(r.subject)?.person||r.subject);
      return '<article><h3>'+esc(verbs[r.action])+' · '+esc(target)+'</h3><p>'+esc(r.note||"無備註")+'</p><small>'+time(r.logged)+' · '+esc(name(r.actor))+'</small></article>';
    }
    const user=tab==="people",title=user?(name(r.id)+(r.admin?" · 管理員":"")):name(r.person);
    let desc=user?esc(r.email)+" · "+(r.verified?"信箱已驗證":"信箱未驗證"):time(r.start)+" — "+time(r.end);
    let extra=user?(r.sent?"送審 "+time(r.sent):"建立 "+time(r.created)):esc(r.purpose);
    if(tab==="service")extra=km(r.pickup)+" → "+km(r.returned);
-   return '<article><div class="row between"><h3>'+esc(title)+'</h3>'+tag(r.status)+'</div><p>'+desc+'</p><div class="row between"><small>'+extra+'</small><button data-open="'+esc(r.id)+'">'+(user&&r.status==="pending"?"審核申請":"查看詳情")+'</button></div></article>';
+   return '<article><div class="row between"><h3>'+esc(title)+'</h3>'+tag(r.status)+'</div><p>'+desc+'</p><div class="row between"><small>'+extra+'</small><button data-open="'+esc(r.id)+'">'+(user&&r.status==="pending"?"審核申請":tab==="trips"?"查看與編輯":"查看詳情")+'</button></div></article>';
  }).join("");
  $("list").innerHTML=html+(rows.length?"":'<div class="empty">目前沒有符合的紀錄</div>');
 }
@@ -347,7 +361,12 @@ async function photos(){
 }
 function openItem(id){
  closeDetail();let actions="",info="",title="",load=false;
- if(id==="service"){
+ if(id==="meter"){
+   selected={id:null,snapshot:{...db.meter}};title="修改里程 · RGA-1223";
+   $("meterEdit").hidden=false;
+   $("editKm").value=db.meter.km??"";$("editLast").value=db.meter.last??0;$("editNext").value=db.meter.target??db.meter.next;
+   actions=button("editMeter","儲存里程","good");
+ }else if(id==="service"){
    selected={id:null,mark:db.meter.due};title="完成保養 · RGA-1223";
    info="確認已完成 "+km(selected.mark)+" 保養後，將清除本次提醒。";
    actions=button("service","確認已保養","good");
@@ -368,15 +387,47 @@ function openItem(id){
    info=["RGA-1223　"+b.purpose,"預約　"+time(b.start)+" — "+time(b.end),
      "取車　"+time(b.outAt)+"　"+km(b.pickup),"還車　"+time(b.inAt)+"　"+km(b.returned),
      b.cancelled?"取消　"+time(b.cancelled):"", "車況照請至公司 OneDrive 租車照片資料夾查看，待同步資料及簽名只在原裝置。"].filter(Boolean).join("\n");
-   if(b.status==="booked")actions=button("cancel","取消預約","danger");
+   actions=button("startEdit",["done","cancelled"].includes(b.status)?"更正用途":"編輯預約","light");
+   if(b.status==="booked")actions+=button("cancel","取消預約","danger");
  }
  $("title").textContent=title;$("info").textContent=info;$("commands").innerHTML=actions;
  $("notes").hidden=!actions||actions===button("photos","查看駕照","light");
- $("noteHelp").textContent=tab==="people"?"申請人可看到備註。拒絕、退回補件或暫停時請填原因。":id==="service"?"可填寫保養項目或工單號碼。":"取消前請填原因。確認後立即釋放時段。";
+ $("noteHelp").textContent=id==="meter"?"請填寫修改原因。":tab==="people"?"申請人可看到備註。拒絕、退回補件或暫停時請填原因。":id==="service"?"可填寫保養項目或工單號碼。":"修改或取消預約時請填寫原因。";
  $("detail").showModal();$("detail").scrollTop=0;
  if(load)photos();
 }
+function startBookingEdit(){
+ const b=selected,booked=b.status==="booked";
+ $("bookingEdit").hidden=false;
+ $("editDriver").replaceChildren(new Option(name(b.person)+"（原借車人）",b.person),...db.people.filter(p=>p.id!==b.person&&p.status==="approved"&&p.verified).map(p=>new Option(name(p.id)+" · "+p.email,p.id)));
+ $("editStart").value=twDate(b.start).replace(" ","T");
+ $("editEnd").value=twDate(b.end).replace(" ","T");
+ $("editDriver").disabled=$("editStart").disabled=!booked;
+ $("editEnd").disabled=!booked&&b.status!=="using";
+ $("editPurpose").value=b.purpose;
+ $("editHelp").textContent=booked?"改派限已核准帳號，請自行通知借車人。":b.status==="using"?"使用中僅能調整預計還車時間和用途。":"已結束的紀錄僅能更正用途。";
+ $("commands").innerHTML=button("editBooking","儲存修改","good");
+ $("noteHelp").textContent="請填寫修改原因，將保留於操作紀錄。";
+ $("notes").hidden=false;$("dialogError").textContent="";
+ $("bookingEdit").scrollIntoView({block:"nearest"});
+}
+function changeForm(op,reason){
+ if(!reason)throw Error("請填寫修改原因。");
+ if(op==="editMeter"){
+   const m=selected.snapshot;
+   const read=id=>{const v=$(id).value;if(!/^\d+$/.test(v))throw Error("請以整數填寫各項里程。");return Number(v)};
+   const current=read("editKm"),last=read("editLast"),next=read("editNext");
+   if(current>9999999||last>current||next<=last||next>10004999)throw Error("請確認上次保養未超過目前里程，且提醒里程大於上次保養。");
+   return {before:[m.km,m.last,m.target],km:current,last,next,reason};
+ }
+ const b=selected;
+ const read=(id,old)=>$(id).disabled||$(id).value===twDate(old).replace(" ","T")?old:Date.parse($(id).value+":00+08:00");
+ const start=read("editStart",b.start),end=read("editEnd",b.end),purpose=$("editPurpose").value.trim(),driver=$("editDriver").value;
+ if(!purpose||!driver||!(end>start))throw Error("請確認借車人、用途及取還車時間。");
+ return {before:[b.person,b.start,b.end,b.purpose,b.status],start,end,purpose,driver,reason};
+}
 async function perform(op){
+ if(op==="startEdit")return startBookingEdit();
  if(["modify","remove","backPerson","editPerson","deletePerson","resendPerson"].includes(op)){
    const p=selected,rev=revision;
    if(!p||tab!=="people"||!isOwner()||(p.admin&&(!["modify","editPerson","backPerson"].includes(op)||p.email.toLowerCase()===me.toLowerCase())))return;
@@ -406,10 +457,11 @@ async function perform(op){
  const reason=$("note").value.trim();
  if(["cancel","suspend","rejected","reopen"].includes(op)&&!reason)throw new Error("請先填寫原因。");
  if(op==="approved"&&photoCount!==2)throw new Error("請先檢查駕照正反面。");
- const label=verbs[op];
+ const payload=["editMeter","editBooking"].includes(op)?changeForm(op,reason):null;
+ const label=verbs[op]+(op==="editMeter"?"（目前 "+km(payload.km)+"，上次保養 "+km(payload.last)+"，提醒 "+km(payload.next)+"）":"");
  if(!confirm($("title").textContent+"\n確定要"+label+"？"))return;
  const rev=revision;
- const result=await api(op,selected.id,reason,selected.mark||null);
+ const result=await api(op,selected.id,payload?JSON.stringify(payload):reason,selected.mark||null);
  if(rev!==revision)return;
  if(!result.ok)throw new Error("未確認結果，請重新整理後查核。");
  closeDetail();tell("已完成「"+label+"」。");
