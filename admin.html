@@ -52,7 +52,22 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <button id="submit">登入管理後台</button></form>
 <section id="workspace" hidden>
 <div class="row between"><small id="identity"></small><div class="row"><button id="refresh" class="light">重新整理</button><button id="logout" class="light">登出</button></div></div>
-<details id="integrations" class="box" style="margin-top:14px">
+<details id="rolesPanel" class="box" hidden style="margin-top:14px;border-top:4px solid #08736c">
+<summary style="font-weight:750;cursor:pointer">管理員設定與新增使用者</summary>
+<p>普通管理員可以審核申請、查看駕照、管理預約和保養。用車資格仍須另行審核。</p>
+<h3>現任管理員</h3><div id="roleList"></div>
+<h3>加入普通管理員</h3>
+<label for="roleCandidate">已驗證的公司帳號</label><select id="roleCandidate" style="width:100%"></select>
+<button type="button" id="grantRole">加入普通管理員</button>
+<hr><h3>新增使用者</h3>
+<p>邀請信會請本人驗證信箱並設定密碼。驗證後，請從上方清單選取需要管理權的人員。</p>
+<form id="invitePersonForm">
+<label for="invName">姓名</label><input id="invName" required maxlength="40">
+<label for="invPhone">聯絡電話</label><input id="invPhone" required maxlength="24" type="tel">
+<label for="invEmail">公司信箱</label><input id="invEmail" required type="email" placeholder="name@ky-post.com">
+<button type="submit">建立帳號並寄出邀請</button>
+</form><p id="roleFeedback" role="status"></p></details>
+<details hidden id="integrations" class="box" style="margin-top:14px">
 <summary style="cursor:pointer;font-weight:700">一次性設定 · Microsoft 365 與驗證信</summary>
 <p id="officeStatus" role="status" style="margin:12px 0">查詢中…</p>
 <div class="row"><button id="checkOffice" class="light">重新查詢</button><button id="moveOld" hidden>驗證並搬移舊駕照</button></div>
@@ -108,7 +123,7 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const time=x=>x?new Date(x).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
 const km=x=>x==null?"尚無紀錄":Number(x).toLocaleString("zh-TW")+" 公里";
 const state={pending:"等待審核",draft:"尚未送審",approved:"已核准",rejected:"已拒絕",disabled:"已停用",booked:"已預約",using:"使用中",cancelled:"已取消",done:"已還車"};
-const verbs={approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
+const verbs={grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
 const tabs={people:["pending","draft","approved","rejected","disabled"],trips:["booked","using","done","cancelled"]};
 let sdk,bridge,me="",db=null,tab="people",page=0,selected=null,locked=false,revision=0,urls=[],activity=Date.now(),photoCount=0;
 const person=id=>db.people.find(p=>p.id===id);
@@ -128,6 +143,7 @@ function closeDetail(){
  $("note").value="";if($("detail").open)$("detail").close();
 }
 function clear(){
+ $("roleList").replaceChildren();$("roleCandidate").replaceChildren();$("invitePersonForm").reset();$("roleFeedback").textContent="";$("rolesPanel").open=false;$("rolesPanel").hidden=$("integrations").hidden=true;
  $("integrations").open=false;$("msLogin").hidden=true;$("linkCode").textContent="";$("officeStatus").textContent="";$("tenant").value=$("clientID").value="";
  closeDetail();me="";db=null;page=0;tab="people";
  for(const id of ["identity","list","stats","bannerText","summary","filter"])$(id).replaceChildren();
@@ -170,7 +186,7 @@ async function refresh(initial=false){
  const rev=revision;
  const snapshot=await api();
  if(rev!==revision || !me)return;
- db=snapshot;$("login").hidden=true;$("workspace").hidden=false;
+ db=snapshot;renderRoles();$("login").hidden=true;$("workspace").hidden=false;
  $("identity").textContent=me+" · "+new Date().toLocaleTimeString("zh-TW",{hour12:false})+" 更新";
  if(initial)go("people",db.people.some(p=>p.status==="pending")?"pending":"");else paint();
 }
@@ -236,10 +252,11 @@ function openItem(id){
  }else if(tab==="people"){
    const p=person(id);selected=p;title=name(p.id)+" · "+state[p.status];
    info=[p.email,p.phone||"未留電話",p.verified?"信箱已驗證":"信箱未驗證","申請　"+time(p.created),"送審　"+time(p.sent),"審核　"+time(p.reviewed),"上次備註　"+(p.note||"無")].join("\n");
-   if(p.status==="pending"){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
+   if(p.status==="pending"&&p.email.toLowerCase()!==me.toLowerCase()){actions=button("approved","核准申請","good")+button("rejected","拒絕申請","danger");load=true;}
    if(p.status==="rejected"&&!p.admin)actions=button("reopen","退回補件");
    if(p.status==="approved"&&!p.admin)actions=button("suspend","暫停用車","danger");
    if(p.status==="disabled"&&!p.admin)actions=button("restore","恢復用車","good");
+   if(p.admin&&isOwner()&&p.email.toLowerCase()!==me.toLowerCase())actions+=button("modify","修改資料","light");
    if(!p.admin&&me.toLowerCase()==="ray.ho@ky-post.com"){
      actions+=button("modify","修改資料","light")+(!p.verified?button("resendPerson","重寄驗證信","light"):"")+button("remove","刪除使用者","danger");
    }
@@ -260,7 +277,7 @@ function openItem(id){
 async function perform(op){
  if(["modify","remove","backPerson","editPerson","deletePerson","resendPerson"].includes(op)){
    const p=selected,rev=revision;
-   if(!p||tab!=="people"||p.admin)return;
+   if(!p||tab!=="people"||!isOwner()||(p.admin&&(!["modify","editPerson","backPerson"].includes(op)||p.email.toLowerCase()===me.toLowerCase())))return;
    $("dialogError").textContent="";
    if(op==="backPerson")return openItem(p.id);
    if(op==="modify"||op==="remove"){
@@ -346,6 +363,47 @@ async function office(op,data={},blob=null){
 }
 
 const service=(op,data={})=>bridge?bridge.office(op,data):office(op,data);
+const isOwner=()=>me.toLowerCase()==="ray.ho@ky-post.com";
+function renderRoles(){
+ const owner=isOwner();
+ $("rolesPanel").hidden=$("integrations").hidden=!owner;
+ if(!owner)return;
+ const selectedId=$("roleCandidate").value;
+ $("roleList").innerHTML=db.people.filter(p=>p.admin).map(p=>{
+ const self=p.email.toLowerCase()===me.toLowerCase();
+ return '<article><strong>'+esc(p.name||p.email)+' · '+(self?"最高管理員":"普通管理員")+'</strong><p>'+esc(p.email)+'</p>'+(self?'':'<div class="row"><button class="light" type="button" data-editrole="'+esc(p.id)+'">編輯資料</button><button class="danger" type="button" data-demote="'+esc(p.id)+'">移除管理權</button></div>')+'</article>';
+ }).join("");
+ const valid=db.people.filter(p=>!p.admin&&p.verified&&p.status!=="disabled");
+ $("roleCandidate").replaceChildren(new Option(valid.length?"請選擇使用者":"目前沒有可加入的使用者",""),...valid.map(p=>new Option((p.name||"")+" · "+p.email,p.id)));
+ if(valid.some(p=>p.id===selectedId))$("roleCandidate").value=selectedId;
+}
+async function roleRequest(op,data,message){
+ if(!isOwner()||!confirm(message))return;
+ const rev=revision;
+ $("roleFeedback").textContent="處理中…";
+ try{
+ const result=await service(op,data);
+ if(rev!==revision||!me)return;
+ if(!result.ok)throw new Error("請重新查詢結果。");
+ if(op==="invitePerson")$("invitePersonForm").reset();
+ $("roleFeedback").textContent=verbs[op]+"完成。"+(op==="invitePerson"?"請收件人開啟邀請信設定密碼。":"");
+ await refresh();
+ }catch(e){$("roleFeedback").textContent=e.message;throw e;}
+}
+$("invitePersonForm").onsubmit=e=>{
+ e.preventDefault();const data={email:$("invEmail").value.trim().toLowerCase(),name:$("invName").value.trim(),phone:$("invPhone").value.trim()};
+ run(()=>roleRequest("invitePerson",data,"建立一般使用者 "+data.name+" 並寄邀請至 "+data.email+"？"));
+};
+$("grantRole").onclick=()=>run(async()=>{
+ const p=person($("roleCandidate").value);if(!p){$("roleFeedback").textContent="請選擇已驗證的使用者。";return;}
+ await roleRequest("grantAdmin",{id:p.id,email:p.email},"授予 "+p.email+" 普通管理權？此人將可查看其他申請人的駕照及管理預約。");
+});
+$("roleList").onclick=e=>{
+ const b=e.target.closest("button");if(!b||locked)return;
+ const p=person(b.dataset.editrole||b.dataset.demote);if(!p)return;
+ if(b.dataset.editrole){go("people");openItem(p.id);run(()=>perform("modify"));return;}
+ run(()=>roleRequest("revokeAdmin",{id:p.id,email:p.email},"移除 "+p.email+" 的管理權？保留帳號及原用車資格。"));
+};
 async function officeStatus(){
  const info=await service("status");
  if(!me)return;
