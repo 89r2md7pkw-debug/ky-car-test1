@@ -1787,7 +1787,7 @@ $("consoleButton").onclick=async()=>{
   try{
     await requireAdmin();
     $("consoleDialog").showModal();
-    $("consoleFrame").src="./admin.html?v=22";
+    $("consoleFrame").src="./admin.html?v=23";
   }catch(error){notify(error.message);}finally{setBusy(false);}
 };
 $("exitConsole").onclick=closeConsole;
@@ -2495,10 +2495,25 @@ async function openTrip(record,stage,restore=null) {
   try { await meter(); updateFloor(); }
   catch { $("meterHint").textContent="暫時無法讀取共用里程，儲存時會重新查核。"; }
 }
+let photoRoute=null;
+async function photoTransport(token,op,path,blob){
+ if(!photoRoute)photoRoute=office("photoRoute").then(r=>r.url||"").catch(()=>"");
+ const url=await photoRoute;
+ if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/.test(url))return null;
+ const endpoint=new URL(url);
+ endpoint.searchParams.set("op",op);endpoint.searchParams.set("path",path);
+ try{
+   const res=await fetch(endpoint,{method:"POST",redirect:"error",credentials:"omit",headers:{Authorization:"Bearer "+token,"Content-Type":blob?"image/jpeg":"application/json"},body:blob||"{}",cache:"no-store",signal:AbortSignal.timeout(60000)});
+   if(res.ok&&op==="photo"&&res.headers.get("content-type")==="image/jpeg")return {data:await res.blob()};
+   if(res.ok&&op==="upload"&&(await res.json()).ok)return {ok:true};
+ }catch{}
+ return null;
+}
 async function office(op,data={},blob=null){
  const client=sb;
  const token=(await client.auth.getSession()).data.session?.access_token;
  if(!token)throw new Error("請重新登入");
+ if(op==="upload"||op==="photo"){const result=await photoTransport(token,op,data.path,blob);if(result)return result;}
  const u=new URL(SUPABASE_URL+"/functions/v1/ky-office");
  u.searchParams.set("op",op);
  if(blob)u.searchParams.set("path",data.path);
