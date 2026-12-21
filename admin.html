@@ -364,6 +364,7 @@ function openItem(id){
  if(id==="meter"){
    selected={id:null,snapshot:{...db.meter}};title="修改里程 · RGA-1223";
    $("meterEdit").hidden=false;
+   info=isOwner()?"最高管理員可直接輸入儀表板實際里程，即使低於上次用車讀數。更正後，使用中的車輛也會以新讀數檢查還車里程。":"若要調低至上次用車讀數以下，請洽最高管理員。";
    $("editKm").value=db.meter.km??"";$("editLast").value=db.meter.last??0;$("editNext").value=db.meter.target??db.meter.next;
    actions=button("editMeter","儲存里程","good");
  }else if(id==="service"){
@@ -417,7 +418,8 @@ function changeForm(op,reason){
    const m=selected.snapshot;
    const read=id=>{const v=$(id).value;if(!/^\d+$/.test(v))throw Error("請以整數填寫各項里程。");return Number(v)};
    const current=read("editKm"),last=read("editLast"),next=read("editNext");
-   if(current>9999999||last>current||next<=last||next>10004999)throw Error("請確認上次保養未超過目前里程，且提醒里程大於上次保養。");
+   if(current>9999999||(last>current&&last!==m.last)||next<=last||next>10004999)throw Error("請確認上次保養未超過目前里程，且提醒里程大於上次保養。");
+   if(!isOwner()&&current!==m.km&&(current<last||db.trips.some(t=>t.status==="using"&&t.pickup>current)))throw Error("請由最高管理員更正實際里程。");
    return {before:[m.km,m.last,m.target],km:current,last,next,reason};
  }
  const b=selected;
@@ -458,8 +460,9 @@ async function perform(op){
  if(["cancel","suspend","rejected","reopen"].includes(op)&&!reason)throw new Error("請先填寫原因。");
  if(op==="approved"&&photoCount!==2)throw new Error("請先檢查駕照正反面。");
  const payload=["editMeter","editBooking"].includes(op)?changeForm(op,reason):null;
- const label=verbs[op]+(op==="editMeter"?"（目前 "+km(payload.km)+"，上次保養 "+km(payload.last)+"，提醒 "+km(payload.next)+"）":"");
- if(!confirm($("title").textContent+"\n確定要"+label+"？"))return;
+ const label=verbs[op]+(op==="editMeter"?"（車輛 "+km(payload.before[0])+" → "+km(payload.km)+"，上次保養 "+km(payload.last)+"，提醒 "+km(payload.next)+"）":"");
+ const warning=op==="editMeter"&&payload.km<payload.before[0]?"\n您正在下修實際里程，歷史紀錄不變。若還車讀數低於原取車讀數，該趟不列入月報里程合計。":"";
+ if(!confirm($("title").textContent+"\n確定要"+label+"？"+warning))return;
  const rev=revision;
  const result=await api(op,selected.id,payload?JSON.stringify(payload):reason,selected.mark||null);
  if(rev!==revision)return;
