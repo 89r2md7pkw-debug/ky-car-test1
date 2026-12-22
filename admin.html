@@ -425,7 +425,7 @@ function openItem(id){
    const b=trip(id);selected=b;title=name(b.person)+" · "+state[b.status];
    info=["RGA-1223　"+b.purpose,"預約　"+time(b.start)+" — "+time(b.end),
      "取車　"+time(b.outAt)+"　"+km(b.pickup),"還車　"+time(b.inAt)+"　"+km(b.returned),
-     b.cancelled?"取消　"+time(b.cancelled):"", "車況照請至公司 OneDrive 租車照片資料夾查看，待同步資料及簽名只在原裝置。"].filter(Boolean).join("\n");
+     b.cancelled?"取消　"+time(b.cancelled):"", b.status==="cancelled"?"":b.outAt?"照片請在公司 OneDrive「租車照片」搜尋租借編號（舊照片仍在原位）\n"+b.id+"\n新照片按取車時間、車牌及租借編號分資料夾。待同步資料及簽名只在原裝置。":"取車照片開始上傳時，系統將在公司 OneDrive「租車照片」建立本次租借資料夾。"].filter(Boolean).join("\n");
    actions=button("startEdit",["done","cancelled"].includes(b.status)?"更正用途":"編輯預約","light");
    if(b.status==="booked")actions+=button("cancel","取消預約","danger");
  }
