@@ -144,6 +144,7 @@ dialog::backdrop{background:#0e273bb3}body:has(dialog[open]){overflow:hidden}
 <label for="editNext">下次保養提醒里程（公里）</label><input type="number" min="1" max="10004999" inputmode="numeric" id="editNext">
 <small>到達設定值時提醒。登記完成保養後，提醒門檻每次增加 5,000 公里。修改目前里程會影響下次取還車，不更動歷史讀數。</small>
 </div>
+<div id="repairBox" hidden></div>
 <div id="bookingEdit" hidden>
 <label for="editDriver">借車人</label><select id="editDriver" style="max-width:100%;width:100%"></select>
 <label for="editStart">預計取車（台灣時間）</label><input type="datetime-local" id="editStart">
@@ -166,9 +167,9 @@ const $=id=>document.getElementById(id);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const time=x=>x?new Date(x).toLocaleString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
 const km=x=>x==null?"尚無紀錄":Number(x).toLocaleString("zh-TW")+" 公里";
-const state={pending:"等待審核",draft:"尚未送審",approved:"已核准",rejected:"已拒絕",disabled:"已停用",booked:"已預約",using:"使用中",cancelled:"已取消",done:"已還車"};
-const verbs={manualCreate:"手動建帳並確認信箱",manualConfirm:"手動確認信箱",editMeter:"調整車輛及保養里程",editBooking:"修改預約",serviceReading:"登記保養",grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
-const tabs={people:["pending","draft","approved","rejected","disabled"],trips:["booked","using","done","cancelled"]};
+const state={repair:"取還車待補登",pending:"等待審核",draft:"尚未送審",approved:"已核准",rejected:"已拒絕",disabled:"已停用",booked:"已預約",using:"使用中",cancelled:"已取消",done:"已還車"};
+const verbs={repairTrip:"補登取還車",manualCreate:"手動建帳並確認信箱",manualConfirm:"手動確認信箱",editMeter:"調整車輛及保養里程",editBooking:"修改預約",serviceReading:"登記保養",grantAdmin:"加入普通管理員",revokeAdmin:"移除管理權",invitePerson:"新增使用者",editPerson:"修改資料",deletePerson:"申請刪除帳號",resendPerson:"重寄驗證信",approved:"核准申請",rejected:"拒絕申請",reopen:"退回補件",suspend:"暫停用車",restore:"恢復用車",cancel:"取消預約",service:"確認已保養"};
+const tabs={people:["pending","draft","approved","rejected","disabled"],trips:["repair","booked","using","done","cancelled"]};
 let sdk,bridge,me="",db=null,tab="people",page=0,selected=null,locked=false,revision=0,urls=[],activity=Date.now(),photoCount=0;
 const person=id=>db.people.find(p=>p.id===id);
 const name=id=>person(id)?.name||person(id)?.email||"未填姓名";
@@ -179,6 +180,7 @@ function tell(message,bad=false){
  $("notice").textContent=message;$("notice").hidden=!message;$("notice").className=bad?"error":"";
 }
 function closeDetail(){
+ $("repairBox").hidden=true;$("repairBox").replaceChildren();
  $("meterEdit").hidden=$("bookingEdit").hidden=true;$("editDriver").replaceChildren();$("editPurpose").value="";
  $("confirmFields").hidden=true;$("confirmMail").value=$("confirmPass").value=$("confirmPass2").value="";
  $("personFields").hidden=$("removeFields").hidden=true;
@@ -341,7 +343,7 @@ function paint(){
  const q=$("search").value.trim().toLowerCase(),f=$("filter").value;
  let rows=[];
  if(tab==="people")rows=db.people.filter(p=>(!f||p.status===f)&&[p.name,p.email,p.phone].join(" ").toLowerCase().includes(q));
- if(tab==="trips")rows=db.trips.filter(b=>(!f||b.status===f)&&[name(b.person),b.purpose,time(b.start),time(b.end)].join(" ").toLowerCase().includes(q));
+ if(tab==="trips")rows=db.trips.filter(b=>(f==="repair"?needs31(b):!f||b.status===f)&&[name(b.person),b.purpose,time(b.start),time(b.end)].join(" ").toLowerCase().includes(q));
  if(tab==="events")rows=db.events;
  if(tab==="service")rows=db.trips.filter(b=>b.pickup!=null).sort((a,b)=>new Date(b.inAt||b.outAt)-new Date(a.inAt||a.outAt));
  const count=Math.max(1,Math.ceil(rows.length/15));page=Math.max(0,Math.min(page,count-1));
@@ -357,6 +359,7 @@ function paint(){
    const user=tab==="people",title=user?(name(r.id)+(r.admin?" · 管理員":"")):name(r.person);
    let desc=user?esc(r.email)+" · "+(r.verified?"信箱已驗證":"信箱未驗證"):time(r.start)+" — "+time(r.end);
    let extra=user?(r.sent?"送審 "+time(r.sent):"建立 "+time(r.created)):esc(r.purpose);
+   if(tab==="trips"&&needs31(r))extra+=" · "+(r.status==="booked"?"尚未登記取車":r.status==="using"?"尚未還車":"照片待補傳");
    if(tab==="service")extra=km(r.pickup)+" → "+km(r.returned);
    return '<article><div class="row between"><h3>'+esc(title)+'</h3>'+tag(r.status)+'</div><p>'+desc+'</p><div class="row between"><small>'+extra+'</small><button data-open="'+esc(r.id)+'">'+(user&&r.status==="pending"?"審核申請":tab==="trips"?"查看與編輯":"查看詳情")+'</button></div></article>';
  }).join("");
@@ -427,6 +430,7 @@ function openItem(id){
      "取車　"+time(b.outAt)+"　"+km(b.pickup),"還車　"+time(b.inAt)+"　"+km(b.returned),
      b.cancelled?"取消　"+time(b.cancelled):"", b.status==="cancelled"?"":b.outAt?"照片請在公司 OneDrive「租車照片」搜尋租借編號（舊照片仍在原位）\n"+b.id+"\n新照片按取車時間、車牌及租借編號分資料夾。待同步資料及簽名只在原裝置。":"取車照片開始上傳時，系統將在公司 OneDrive「租車照片」建立本次租借資料夾。"].filter(Boolean).join("\n");
    actions=button("startEdit",["done","cancelled"].includes(b.status)?"更正用途":"編輯預約","light");
+   if(needs31(b))actions=button("openRepair","補登取還車與照片","good")+actions;
    if(b.status==="booked")actions+=button("cancel","取消預約","danger");
  }
  $("title").textContent=title;$("info").textContent=info;$("commands").innerHTML=actions;
@@ -503,7 +507,120 @@ async function resendAccount(p){
    feedback.textContent=err.message;updateResendButtons();throw err;
  }
 }
+const stages31=["pickup","return"];
+const label31=p=>p==="pickup"?"取車":"還車";
+const angle31=i=>["車左前","車右前","車左後","車右後","車內"][i-1]||"車損 "+(i-5);
+function needs31(b){
+ return !!b.slots&&b.status!=="cancelled"&&(
+ (b.status==="booked"&&b.start<=Date.now()+1800000)||b.status==="using"||
+ (b.status==="done"&&stages31.some(p=>b.slots[p].missing.length)));
+}
+function repairForm(){
+ const b=selected;
+ if(!needs31(b))throw Error("目前無需補登");
+ const box=$("repairBox");box.hidden=false;
+ box.innerHTML='<p>依實際用車情形填寫台灣時間與里程。已同步的資料會保留。可分次補傳，照片未齊前仍會列為待補件。</p>';
+ for(const p of stages31){
+  const pickup=p==="pickup",existing=pickup?b.outAt:b.inAt,slot=b.slots[p],label=label31(p);
+  if(existing&&!slot.missing.length){box.insertAdjacentHTML("beforeend","<p>✓ "+label+"資料與照片已齊</p>");continue}
+  const section=document.createElement("section");
+  section.innerHTML="<h3>"+label+"補登</h3>"+
+   (!pickup&&!existing?'<label><input id="returned31" style="width:auto" type="checkbox"> 已實際還車，一併登錄還車資料</label>':"")+
+   '<div id="fields'+p+'">'+(!existing?'<label>實際'+label+'時間<input id="at'+p+'" type="datetime-local"></label>'+
+    '<label>'+label+'里程（公里）<input id="km'+p+'" type="number" min="0" max="9999999" step="1" inputmode="numeric"></label>':"")+
+   '<label>車損照片<select id="count'+p+'">'+(!existing&&slot.expected===5?'<option value="">請選擇車損狀況</option>':'')+
+   Array.from({length:12-slot.expected},(_,j)=>j+slot.expected).map(n=>'<option value="'+n+'">'+(n===5?"無車損":"車損 "+(n-5)+" 張")+'</option>').join("")+
+   '</select></label><div id="pics'+p+'"></div></div>';
+  box.append(section);
+  if($("returned31")&&!pickup){
+   $("fieldsreturn").hidden=true;
+   $("returned31").onchange=()=>$("fieldsreturn").hidden=!$("returned31").checked;
+  }
+  for(let i=1;i<=11;i++){
+   const row=document.createElement("label");row.style.display="block";row.style.marginTop="12px";
+   row.textContent=angle31(i);
+   if(i<=slot.expected&&!slot.missing.includes(i))row.append(" ✓ 已同步");
+   else{
+    const file=document.createElement("input");file.type="file";file.accept="image/*";file.id="photo"+p+i;
+    const img=document.createElement("img");img.hidden=true;img.style.cssText="max-width:100%;max-height:140px";img.alt=angle31(i);
+    file.onchange=()=>{if(img.src)URL.revokeObjectURL(img.src);img.hidden=!file.files.length;if(!img.hidden){img.src=URL.createObjectURL(file.files[0]);urls.push(img.src)}};
+    row.append(file,img);
+   }
+   $("pics"+p).append(row);
+  }
+  const count=$("count"+p);
+  count.onchange=()=>Array.from($("pics"+p).children).forEach((row,i)=>row.style.display=i<(+count.value||5)?"block":"none");
+  count.onchange();
+ }
+ $("commands").innerHTML=button("saveRepair","儲存補登及上傳照片","good");
+ $("noteHelp").textContent="必填，請說明補登原因。";
+ $("dialogError").textContent="";box.scrollIntoView({block:"start"});
+}
+async function jpeg31(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  img.src=url;await img.decode();
+  const scale=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+  const data=canvas.toDataURL("image/jpeg",.86).split(",")[1];
+  if(!data||data.length>8000000)throw Error();
+  return data;
+ }finally{URL.revokeObjectURL(url)}
+}
+async function saveRepair(){
+ const b=selected,{person,start,end,status}=b,reason=$("note").value.trim(),form={person,start,end,status,reason},files=[];
+ if(!reason)throw Error("請填寫補登原因");
+ const changes=[];
+ for(const p of stages31){
+  const count=$("count"+p);
+  if(!count||(p==="return"&&$("returned31")&&!$("returned31").checked))continue;
+  const expected=+count.value,label=label31(p);
+  if(expected<5)throw Error("請確認"+label+"時的車損狀況");
+  let entry={expected};
+  if($("km"+p)){
+    const km=$("km"+p).valueAsNumber,at=Date.parse($("at"+p).value+":00+08:00");
+    if(!Number.isInteger(km)||km<0||km>9999999||!Number.isFinite(at)||at>Date.now())throw Error("請確認"+label+"時間與里程");
+    Object.assign(entry,{km,at});changes.push(label+" "+twDate(at)+" · "+km+" 公里");
+  }
+  for(let slot=1;slot<=expected;slot++){
+   const file=$("photo"+p+slot)?.files[0];
+   if(file)files.push({file,stage:p,slot});
+  }
+  if(entry.at||files.some(x=>x.stage===p))form[p]=entry;
+ }
+ if(!changes.length&&!files.length)throw Error("請選擇要補傳的照片，或勾選已實際還車");
+ if(!confirm([name(person)+" · "+b.purpose,...changes,"本次上傳 "+files.length+" 張。里程會先儲存，照片失敗可再補傳。確定送出？"].join("\n")))return;
+ const rev=revision;
+ $("repairBox").querySelectorAll("input,select").forEach(el=>el.disabled=true);
+ $("commands").replaceChildren();
+ try{await api("repairTrip",b.id,JSON.stringify(form))}
+ catch(e){if(rev===revision){$("repairBox").querySelectorAll("input,select").forEach(el=>el.disabled=false);$("commands").innerHTML=button("saveRepair","儲存補登及上傳照片","good")}throw e}
+ const failed=[];
+ for(const [i,x] of files.entries()){
+  if(rev!==revision)return;
+  const label=label31(x.stage)+" "+angle31(x.slot);
+  $("dialogError").textContent="正在上傳 "+(i+1)+" / "+files.length+"　"+label;
+  try{
+   const jpeg=await jpeg31(x.file).catch(()=>{throw Error("請改選可讀取的照片")});
+   if(rev!==revision)return;
+   const result=await service("repairPhoto",{bid:b.id,stage:x.stage,slot:x.slot,jpeg});
+   if(!result?.ok)throw Error("未確認上傳");
+  }catch(e){failed.push(label+"（"+e.message+"）")}
+ }
+ if(rev!==revision)return;
+ closeDetail();
+ try{await refresh()}catch{tell("補登已儲存，請重新整理確認照片同步狀態。",true);return}
+ const updated=trip(b.id);
+ if(!updated)return;
+ const missing=stages31.flatMap(p=>(p==="pickup"?updated.outAt:updated.inAt)?updated.slots[p].missing.map(i=>label31(p)+angle31(i)):[]);
+ tell("已儲存補登。"+(failed.length?"上傳異常："+failed.join("、"):"")+(missing.length?" 待補傳："+missing.join("、"):" 照片已同步。")+(updated.status==="using"?" 尚未還車。":""),!!(failed.length||missing.length));
+}
+
 async function perform(op){
+ if(op==="openRepair")return repairForm();
+ if(op==="saveRepair")return saveRepair();
  if(op==="resendPerson"&&tab==="people")return resendAccount(selected);
  if(op==="startConfirm"||op==="manualConfirm"){
    const p=selected,rev=revision;
