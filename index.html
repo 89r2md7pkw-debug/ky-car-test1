@@ -169,6 +169,13 @@ body:has(#consoleDialog[open]){overflow:hidden}
 <link rel="manifest" href="ky.webmanifest">
 </head>
 <body>
+<dialog id="tripReminder" role="alertdialog" aria-labelledby="reminderTitle" aria-describedby="reminderWhen reminderLeft reminderTask" closedby="none">
+ <strong style="color:#126657">KY 公務車　RGA-1223</strong>
+ <h2 id="reminderTitle" style="margin:12px 0"></h2>
+ <div id="reminderLeft" style="font-size:22px;color:#9b4008;font-weight:700"></div>
+ <p id="reminderWhen"></p><p id="reminderTask"></p>
+ <button id="ackTripReminder" type="button" style="width:100%" autofocus>我知道了</button>
+</dialog>
 
 <header>
   <h1>KY 公務車</h1>
@@ -437,8 +444,8 @@ body:has(#consoleDialog[open]){overflow:hidden}
  <div class="calgrid" id="monthGrid"></div>
  <p class="small">橙色 · 已預約　綠色 · 使用中　點選日期查看台灣時間</p>
  <div id="dayInfo" aria-live="polite"></div>
- <div class="row"><button id="pushOn" class="secondary">啟用手機還車提醒</button><button id="pushOff" class="secondary" hidden>停用提醒</button></div>
- <p class="small" id="pushInfo" role="status">取車後自動倒數，還車前 1 小時提醒。iPhone 請先將此頁加入主畫面，再從主畫面開啟並允許通知。</p>
+ <div class="row"><button id="pushOn" class="secondary">啟用取車及還車推播</button><button id="pushOff" class="secondary" hidden>停用提醒</button></div>
+ <p class="small" id="pushInfo" role="status">取車前 30 分鐘、還車前 1 小時及 30 分鐘推播。iPhone 請先將此頁加入主畫面，再從主畫面開啟並允許通知。</p>
 </section>
       <section>
         <h2>RGA-1223 · 共用預約</h2>
@@ -449,7 +456,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
           <span class="small" id="syncStatus" role="status">讀取中…</span></div>
         </div>
         <p class="small">取消或完成還車後即釋放時段。畫面每 15 秒更新，送出時會再次核對。</p>
-        <p class="small">可提前 30 分鐘取車。使用中會於還車前 1 小時提醒。</p>
+        <p class="small">取車與還車前 30 分鐘會跳出提示，請按「我知道了」確認。</p>
         <form id="bookingForm">
           <label for="startTime">取車時間（台灣時間）</label>
           <input id="startTime" type="datetime-local" required>
@@ -474,7 +481,7 @@ body:has(#consoleDialog[open]){overflow:hidden}
         <button id="retryPhotos" class="secondary">同步本機待傳照片</button>
         <p class="small" id="copyState" role="status"></p>
         <p class="small">
-          關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認提醒設為 1 小時前。取消或提前還車後，請自行刪除行事曆事件。<br>
+          關閉網頁後仍想收到提醒，請點「加入還車行事曆」，開啟下載的 .ics 並儲存事件，確認已設定還車前 1 小時及 30 分鐘提醒。取消或提前還車後，請自行刪除行事曆事件。<br>
           舊版本機預約不會占用共用時段。仍要使用時，請按「同步舊預約」。
         </p>
         <div id="records"></div>
@@ -679,7 +686,7 @@ function setBusy(value) {
   busy = value;
 
   document.querySelectorAll("button").forEach(button => {
-    if (!button.id.startsWith("toggle")) {
+    if (button.id!=="ackTripReminder"&&!button.id.startsWith("toggle")) {
       button.disabled = value;
     }
   });
@@ -2068,6 +2075,57 @@ async function reserveSlot(id,start,end,purpose) {
 }
 
 const HALF_HOUR=30*60*1000;
+const acknowledged=new Set();
+let currentReminder="",reminderTimeout;
+function acknowledgedAlready(key){
+ try{return acknowledged.has(key)||localStorage.getItem(key)==="yes";}catch{return acknowledged.has(key);}
+}
+function checkTripReminders(){
+ clearTimeout(reminderTimeout);
+ const dialog=$("tripReminder"),now=Date.now();
+ let next=Infinity,alerts=[];
+ if(authUser&&application?.status==="approved"&&!document.hidden){
+  for(const r of records){
+   if(r.employee?.code!==authUser.id||r.legacy||r.unsynced||!["using","booked"].includes(r.status)||(r.status==="booked"&&r.end<=now))continue;
+   const pickup=r.status==="booked",at=pickup?r.start:r.end;
+   if(!Number.isFinite(at))continue;
+   const key=["kyReminder30",authUser.id,r.id,r.status,at].join(":");
+   if(acknowledgedAlready(key))continue;
+   if(at-now>HALF_HOUR){next=Math.min(next,at-now-HALF_HOUR);continue;}
+   alerts.push({key,at,pickup});
+  }
+ }
+ const target=alerts.sort((a,b)=>a.at-b.at)[0];
+ if(!target){
+   currentReminder="";
+   if(dialog.open)dialog.close();
+ }else{
+   const {key,at,pickup}=target;
+   const mins=Math.ceil((at-now)/60000);
+   const stage=pickup?"取車":"還車";
+   currentReminder=key;
+   $("reminderTitle").textContent=stage+"提醒";
+   $("reminderWhen").textContent="預定"+stage+"時間　"+timeText(at);
+   $("reminderLeft").textContent=mins>0?"距離"+stage+"還有 "+mins+" 分鐘":"已到預定"+stage+"時間";
+   $("reminderTask").textContent=pickup?"已開放取車。請確認車輛狀況、拍照並登記里程。":"請預留停車、拍照與簽名時間，準時完成還車。";
+   if(!dialog.open)dialog.showModal();
+   next=Math.min(next,1000);
+ }
+ if(Number.isFinite(next))reminderTimeout=setTimeout(checkTripReminders,Math.min(2147483647,Math.max(50,next)));
+}
+$("tripReminder").addEventListener("cancel",e=>e.preventDefault());
+$("ackTripReminder").onclick=()=>{
+ if(!currentReminder)return;
+ acknowledged.add(currentReminder);
+ try{localStorage.setItem(currentReminder,"yes");}catch{}
+ $("tripReminder").close();currentReminder="";checkTripReminders();
+};
+window.addEventListener("storage",e=>{if(e.key===currentReminder)checkTripReminders();});
+document.addEventListener("visibilitychange",async()=>{
+ if(!document.hidden)await refreshSchedule();
+ checkTripReminders();
+});
+
 let returnTimer=0;
 function pickupError(record,now=Date.now()){
   if(now<record.start-HALF_HOUR) return "尚未開放取車，最早可於 "+timeText(record.start-HALF_HOUR)+" 取車。";
@@ -2076,6 +2134,7 @@ function pickupError(record,now=Date.now()){
   return "";
 }
 function refreshReturnNotice(){
+ checkTripReminders();
  clearTimeout(returnTimer);
  const notice=$("returnNotice"),now=Date.now();
  const trip=authUser&&application?.status==="approved"&&records.find(r=>r.employee?.code===authUser.id&&r.status==="using"&&!r.unsynced&&Number.isFinite(r.end));
@@ -2094,8 +2153,8 @@ $("goReturn").onclick=()=>{
   const btn=$("records").querySelector('[data-action="return"]');
   if(btn) btn.click();
 };
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshReturnNotice();});
-window.addEventListener("pageshow",refreshReturnNotice);
+
+window.addEventListener("pageshow",async e=>{if(e.persisted)await refreshSchedule();refreshReturnNotice();});
 
 function calendarStamp(ms){
   return new Date(ms).toISOString().replace(/[-:]/g,"").replace(/\.\d+Z$/,"Z");
@@ -2111,7 +2170,7 @@ function returnCalendar(item){
     "DESCRIPTION:請完成還車拍照、里程登記及簽名。",
     "BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT1H",
     "DESCRIPTION:公務車 RGA-1223 將於 1 小時後歸還",
-    "END:VALARM","END:VEVENT","END:VCALENDAR",""
+    "END:VALARM","BEGIN:VALARM","ACTION:DISPLAY","TRIGGER:-PT30M","DESCRIPTION:公務車 RGA-1223 將於 30 分鐘後歸還","END:VALARM","END:VEVENT","END:VCALENDAR",""
   ].join("\r\n");
 }
 const calendarURLs=[];
@@ -2541,7 +2600,7 @@ async function phone(enable){
   await office("unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();
  }
  $("pushOff").hidden=!enable;
- $("pushInfo").textContent=enable?"本機已開啟還車前 1 小時推播。共用裝置交給他人前請停用。":"已停用本機提醒。";
+ $("pushInfo").textContent=enable?"已啟用取車前 30 分鐘、還車前 1 小時與 30 分鐘推播。共用裝置交給他人前請停用。":"已停用本機提醒。";
 }
 for(const id of ["pushOn","pushOff"])$(id).onclick=async()=>{
  if(busy)return;
@@ -2954,6 +3013,7 @@ async function initialize() {
 
 showPage("loginSection");
 updatePasswordRules();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./ky-push.js",{updateViaCache:"none"}).catch(()=>{});
 initialize();
 </script>
 </body>
